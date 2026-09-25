@@ -1,226 +1,426 @@
-# 分布式任务调度平台 (Distributed Task Scheduler)
+# 分布式任务调度平台
 
-一个轻量级分布式任务调度平台，采用 gRPC 双向流作为调度中心（Scheduler）与执行器（Worker）之间的控制面通信，替代传统 HTTP 轮询。
+基于 gRPC 双向流的分布式定时任务调度系统。调度中心（Scheduler）与执行器（Worker）之间通过长连接通信，支持任务下发、结果上报、心跳保活、超时取消与失败重试。
+
+> **本文档只描述已实现并经过验证的行为。** 未实现的能力统一列在「已知限制」与「后续计划」中，
+> 不做超出实现的宣称。测试与压测数据均附有复现命令，详见 [`docs/BENCHMARK.md`](docs/BENCHMARK.md)。
+
+## 目录
+
+- [这个项目解决过什么问题](#这个项目解决过什么问题)
+- [技术栈](#技术栈)
+- [架构](#架构)
+- [快速开始](#快速开始)
+- [HTTP API](#http-api)
+- [监控与运维](#监控与运维)
+- [测试](#测试)
+- [关键设计决策](#关键设计决策)
+- [已知限制](#已知限制)
+- [后续计划](#后续计划)
+
+## 这个项目解决过什么问题
+
+调度系统最容易出错的地方不是"能不能跑起来"，而是**并发、故障与状态一致性**。
+以下是本项目在真实运行中定位并修复的问题，每一条都有对应的提交记录与验证方式。
+
+### 1. 通过 API 创建的任务永远不会被调度
+
+任务只在启动时从数据库加载一次。之后 API 创建的任务虽然写入数据库，却不会进入 cron 引擎；
+唯一能注册任务的入口是包内私有方法，HTTP 层完全没有途径调用。
+
+**修复**：抽出 `JobScheduler` 并注入 service 层，由 service 在增删改与启停时同步维护 cron entry；
+cron 回调只捕获 jobID，每次触发时重新读取数据库，使修改立即生效。
+
+### 2. 分布式锁的持锁区间只有几毫秒
+
+锁在"任务下发完成"时就被 `defer` 释放，而任务实际执行可能持续数十秒。
+结果是同一任务的多个实例可以并发执行——**"防止重复调度"的保证实际上是失效的**。
+
+**修复**：持锁区间改为覆盖「下发 → 终态落库」的完整过程，并引入看门狗按 3 秒周期续期。
+`SETNX` 的过期时间只能设置一次，持锁超过 TTL 后锁会被 Redis 自动删除而持锁方并不知情，
+必须靠续期维持互斥；续期发现锁已被他人持有时显式告警。
+
+锁的 TTL 设为固定 10 秒而非任务超时时间：若按超时时间设置，调度中心崩溃后锁会滞留数十秒，
+期间该任务完全不被调度。
+
+### 3. 结果上报与状态更新竞争，导致结果被丢弃
+
+原实现在 `SendCh <- taskMsg` **之后**才把实例置为 `running`。Worker 执行 `echo` 这类瞬时命令
+只要约 1 毫秒，结果上报会先于状态更新到达，状态校验匹配不到记录，
+**结果被静默丢弃，实例永久停留在 running**。
+
+**修复**：状态流转提前到下发之前（下发前 Worker 未收到消息，不可能产生上报）；
+所有终态流转收敛到 `finishInstance` 单一入口，用 CAS（仅当仍处于未终结态时方可写入）
+保证结果上报、超时巡检、用户取消三条路径互斥。
+
+### 4. 超时监控只改数据库，进程继续运行
+
+超时判定后仅把实例标记为失败，Worker 上的进程会继续跑到结束，既占用资源又可能产生副作用，
+并与后续重试形成重复执行。
+
+**修复**：超时判定后向 Worker 下发取消指令，终止整个进程组；并加 8 秒宽限期，
+避免与 Worker 端已有的进程级超时同时判定。
+
+### 5. 重启后在飞任务的超时监控全部丢失
+
+超时表是进程内 map，重启后清空，重启前下发的任务永久失去超时兜底。
+
+**修复**：启动时从数据库重建超时监控。
+其中**任务定义已被删除的实例单独收敛为失败**——它们既无法推算截止时间，
+也不可能被重试（重试需要任务命令）。原实现对这类实例只是跳过，
+导致它们永久停留在 `running`（实测数据库中积压了 3 条此类记录）。
+
+### 6. 指标口径不对称，长期对不上账
+
+下发次数记在下发时、成功/失败记在结果上报时。下发了却没有任何终态的实例
+（通道满、超时判定、Worker 掉线清理）让 `total` 与 `success + failed` 持续偏离。
+
+**修复**：新增 `scheduler_job_finished_total`，全部终态结算统一在 `finishInstance` 中完成，
+满足不变式 `success + failed + canceled == finished_total`。
+
+### 7. Worker 掉线后不再恢复
+
+Worker 只尝试连接一次，连不上或中途断开即退出进程。调度中心重启、网络抖动、容器漂移
+都会导致 Worker 永久离线，必须人工介入。
+
+**修复**：按指数退避自动重连（1s 起、上限 30s）。
+
+### 8. Worker 掉线时残留任务被标记失败却从不重试
+
+清理逻辑只把残留任务置为 `failed`，不触发重试，使"失败自动重试"这条链路在掉线路径上整条失效。
+
+**修复**：清理时返回受影响的实例 ID 并逐个登记重试。
+
+### 9. 命令执行方式不可移植
+
+原先固定使用 `sh -c`，在 Windows 上 `sh` 不存在，任务 100% 失败。
+
+**修复**：按平台选择执行器（Unix 用 `sh`，Windows 用 `cmd`）。
+Unix 侧把子进程放入独立进程组，超时或取消时终止整个进程组，
+避免命令派生的后代进程残留为孤儿。
+
+### 10. 调度端与执行端的配置全部硬编码
+
+数据库凭据、Redis 地址、监听端口、Worker 连接地址均写死在代码中，`configs/` 目录为空。
+
+**修复**：独立的 `internal/config` 包，支持配置文件、`DTS_*` 环境变量覆盖与启动期校验；
+依赖探测前置，配置错误在启动阶段即失败而不是带病运行。
 
 ## 技术栈
 
 | 组件 | 技术 |
 |------|------|
 | 语言 | Go 1.25 |
-| 通信协议 | gRPC + Protobuf（双向流） |
-| Web 框架 | Gin |
+| 通信 | gRPC + Protobuf（双向流） |
+| Web | Gin |
 | ORM | GORM |
 | 数据库 | MySQL 8.0 |
-| 缓存/分布式锁 | Redis 7 |
-| 日志 | Zap（结构化日志） |
+| 缓存 / 分布式锁 | Redis 7 |
+| 日志 | Zap（结构化） |
 | 监控 | Prometheus |
-| 定时任务 | robfig/cron |
+| 定时 | robfig/cron |
 
-## 项目架构
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                        Scheduler                            │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
-│  │  HTTP    │  │  gRPC    │  │  Cron    │  │ Registry │   │
-│  │  (Gin)   │  │  Server  │  │ Scheduler│  │          │   │
-│  └──────────  └──────────┘  └──────────┘  └──────────┘   │
-│       │              │              │              │        │
-│       ▼              ▼              ▼              ▼        │
-│  ┌──────────────────────────────────────────────────────┐  │
-│  │              MySQL + Redis                           │  │
-│  └──────────────────────────────────────────────────────┘  │
-└─────────────────────────────────────────────────────────────┘
-                          │ gRPC 双向流
-                          ▼
-┌─────────────────────────────────────────────────────────────
-│                        Worker (可水平扩展)                   │
-│  ┌──────────┐  ──────────┐  ┌──────────┐                  │
-│  │  gRPC    │  │  Task    │  │ Heartbeat│                  │
-│  │  Client  │  │  Executor│  │          │                  │
-│  └──────────┘  └──────────┘  └──────────┘                  │
-└─────────────────────────────────────────────────────────────┘
-```
-
-## 核心功能
-
-### 1. 任务调度
-- 支持 Cron 表达式定时触发任务
-- 随机路由策略分发任务到可用 Worker
-- 任务状态机：pending → running → success/failed/timeout/canceled
-
-### 2. 高可用
-- **Redis 分布式锁**：防止多 Scheduler 实例重复调度同一任务
-- **Worker 断线处理**：Worker 异常断开时自动清理残留任务
-- **心跳机制**：3 秒心跳保活，实时感知 Worker 状态
-
-### 3. 可靠性
-- **超时控制**：双重超时机制（Worker 端 context 超时 + Scheduler 端监控超时）
-- **失败重试**：支持配置最大重试次数，自动重试失败任务
-- **任务取消**：基于 context.CancelFunc 实现进程级中断
-
-### 4. 可观测性
-- **Zap 结构化日志**：中文日志输出，便于排查问题
-- **Prometheus 监控指标**：
-  - `scheduler_job_total`：任务执行总次数
-  - `scheduler_job_success_total`：成功任务数
-  - `scheduler_job_failed_total`：失败任务数
-  - `scheduler_worker_online_count`：在线 Worker 数量
-  - `scheduler_job_duration_seconds`：任务耗时分布
-
-## 项目结构
+## 架构
 
 ```
-distributed-task-scheduler/
+                    ┌──────────────────────────────────────────┐
+                    │              Scheduler                   │
+   HTTP API ───────▶│  ┌────────┐ ┌────────┐ ┌──────────────┐  │
+   /metrics         │  │  Gin   │ │  gRPC  │ │ JobScheduler │  │
+   /readyz          │  │  :8080 │ │ :50051 │ │  (cron)      │  │
+                    │  └────────┘ └────────┘ └──────────────┘  │
+                    │       │          │             │         │
+                    │  ┌────▼──────────▼─────────────▼──────┐  │
+                    │  │  Service → Repository              │  │
+                    │  └────┬───────────────────────┬───────┘  │
+                    └───────┼───────────────────────┼──────────┘
+                            │                       │
+                    ┌───────▼───────┐       ┌───────▼────────┐
+                    │  MySQL 8.0    │       │   Redis 7      │
+                    │  任务与实例    │       │ 分布式锁 + 续期 │
+                    └───────────────┘       └────────────────┘
+                            ▲
+                            │ gRPC 双向流（任务下发 / 结果上报 / 心跳 / 取消）
+              ┌─────────────┼─────────────┐
+        ┌─────▼─────┐ ┌─────▼─────┐ ┌─────▼─────┐
+        │ Worker 1  │ │ Worker 2  │ │ Worker N  │
+        │ 进程组执行 │ │           │ │           │
+        └───────────┘ └───────────┘ └───────────┘
+```
+
+### 目录结构
+
+```
+.
 ├── cmd/
-│   ├── scheduler/          # Scheduler 入口
-│   └── worker/             # Worker 入口
+│   ├── scheduler/          # 调度中心入口
+│   └── worker/             # 执行器入口
 ├── internal/
-│   ├── api/                # Protobuf 生成的代码
-│   ├── database/           # MySQL + Redis 初始化
+│   ├── api/                # Protobuf 生成代码
+│   ├── config/             # 配置加载、校验、环境变量覆盖
+│   ├── database/           # MySQL / Redis 初始化与连通性探测
 │   ├── handler/            # HTTP 接口层
-│   ├── lock/               # Redis 分布式锁
-│   ├── metrics/            # Prometheus 监控指标
+│   ├── health/             # 就绪探针
+│   ├── lock/               # 分布式锁（加锁 / 原子释放 / 续期）
+│   ├── metrics/            # Prometheus 指标
 │   ├── model/              # 数据模型
 │   ├── repository/         # 数据访问层
-│   ├── router/             # 路由管理
-│   ├── scheduler/          # 调度核心（gRPC Server + Cron + Registry）
+│   ├── router/             # 路由注册
+│   ├── scheduler/          # 调度核心：cron、连接注册表、gRPC 服务、路由策略
 │   ├── service/            # 业务逻辑层
-│   └── worker/             # Worker 客户端
-├── proto/
-│   └── schedule.proto      # Protobuf 协议定义
-├── scripts/                # 部署脚本（Docker 等）
+│   └── worker/             # 执行器：连接管理、重连、跨平台进程执行
+├── bench/                  # 压测与竞态验证脚本
 ├── configs/                # 配置文件
-├── go.mod
-└── go.sum
+├── docs/BENCHMARK.md       # 基准测试记录
+├── proto/schedule.proto    # 协议定义
+├── Dockerfile
+├── docker-compose.yml
+└── Makefile
 ```
+
+分层为 `Handler → Service → Repository`，依赖通过构造函数注入；
+`service` 侧定义 `JobScheduler` 接口而非直接依赖调度实现，便于替换与测试。
 
 ## 快速开始
 
-### 前置条件
-- Go 1.25+
-- MySQL 8.0
-- Redis 7
+### 方式一：Docker Compose（推荐）
 
-### 1. 创建数据库
-```sql
-CREATE DATABASE distributed_task_scheduler CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-```
+一键启动 MySQL + Redis + Scheduler + 2 个 Worker：
 
-### 2. 启动 Scheduler
 ```bash
-go run cmd/scheduler/main.go
-```
+make docker-up          # 或 docker compose up -d --build
 
-### 3. 启动 Worker
-```bash
-go run cmd/worker/main.go worker-1
-```
+curl -s http://localhost:8080/readyz
+# {"status":"ready","components":{"mysql":{"ok":true,...},"redis":{"ok":true,...}},"workers_online":2}
 
-### 4. 创建任务
-通过 HTTP API 创建任务：
-```bash
 curl -X POST http://localhost:8080/api/v1/jobs \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "测试任务",
-    "command": "echo hello",
-    "cron": "*/1 * * * *",
-    "timeout": 30,
-    "max_retry": 3
-  }'
+  -H 'Content-Type: application/json' \
+  -d '{"name":"演示任务","command":"echo hello","cron":"* * * * *","timeout":30,"max_retry":2}'
+
+# 观察 Worker 掉线重连：停掉一个 Worker，稍后恢复
+docker compose stop worker-1 && sleep 15 && docker compose start worker-1
 ```
 
-## API 接口
+容器内地址通过 `DTS_*` 环境变量注入，无需为容器单独维护配置文件。
+
+### 方式二：本地运行
+
+前置条件：Go 1.25+、MySQL 8.0、Redis 7。
+
+```bash
+make build                     # 编译到 bin/
+
+# 初始化数据库
+mysql -uroot -p -e "CREATE DATABASE distributed_task_scheduler \
+  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+
+# 按实际环境修改 configs/config.json 后启动
+make run-scheduler                    # 调度中心（表结构自动迁移）
+make run-worker ID=worker-1           # 另开终端启动执行器
+```
+
+所有配置项均可用环境变量覆盖，适合容器与 CI：
+
+```bash
+DTS_MYSQL_HOST=db.internal DTS_REDIS_ADDR=redis:6379 go run ./cmd/scheduler
+```
+
+`make help` 可列出全部可用目标。
+
+## HTTP API
+
+统一响应格式：`{"code":0,"msg":"操作成功","data":{...}}`，`code` 非 0 表示失败且 `msg` 携带具体原因。
 
 ### 任务管理
+
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| POST | `/api/v1/jobs` | 创建任务 |
-| GET | `/api/v1/jobs` | 获取任务列表 |
-| GET | `/api/v1/jobs/:id` | 获取任务详情 |
+| POST | `/api/v1/jobs` | 创建任务（立即注册到调度器） |
+| GET | `/api/v1/jobs?page=1&page_size=10` | 任务列表（分页） |
+| GET | `/api/v1/jobs/:id` | 任务详情 |
 | PUT | `/api/v1/jobs/:id` | 更新任务 |
-| DELETE | `/api/v1/jobs/:id` | 删除任务 |
+| DELETE | `/api/v1/jobs/:id` | 删除任务（同时摘除调度） |
+| PUT | `/api/v1/jobs/:id/enabled` | 启用 / 禁用任务 |
+| GET | `/api/v1/jobs/:id/instances` | 某任务的执行历史 |
+
+创建任务请求体：
+
+```json
+{
+  "name": "数据同步",
+  "command": "echo sync",
+  "cron": "*/5 * * * *",
+  "timeout": 60,
+  "max_retry": 3
+}
+```
+
+- `cron` 仅接受标准 5 段式表达式（分 时 日 月 周），非法表达式会被拒绝并返回原因。
+- `timeout` 单位为秒，缺省 60。
+- `max_retry` 为最大重试次数，缺省 0。
+
+启用 / 禁用：
+
+```bash
+curl -X PUT http://localhost:8080/api/v1/jobs/1/enabled \
+  -H 'Content-Type: application/json' -d '{"enabled":false}'
+```
 
 ### 任务实例
+
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/api/v1/job-instances/:jobId` | 获取任务实例列表 |
-| POST | `/api/v1/job-instances/:instanceId/cancel` | 取消任务 |
-| POST | `/api/v1/job-instances/:instanceId/retry` | 重试任务 |
+| POST | `/api/v1/job-instances/:id/cancel` | 取消运行中的实例 |
 
-### 监控
-| 方法 | 路径 | 说明 |
+状态机：
+
+```
+pending ──▶ running ──┬──▶ success
+   │                  ├──▶ failed      (执行失败 / 超时 / Worker 掉线)
+   │                  └──▶ canceled    (用户取消)
+   └──────────────────────▶ failed      (无可用 Worker / 通道已满)
+```
+
+## 监控与运维
+
+| 端点 | 用途 |
+|------|------|
+| `GET /metrics` | Prometheus 指标 |
+| `GET /readyz` | 就绪探针（真实检查 MySQL 与 Redis，任一不可用返回 503） |
+| `GET /readyz`（Worker，默认 `:8081`） | 执行器就绪探针（上报与调度中心的连接状态） |
+
+就绪探针区分"进程存活"与"依赖可用"，并返回各依赖的探测耗时：
+
+```json
+{
+  "status": "ready",
+  "components": {
+    "mysql": {"ok": true, "latency": "185.107µs"},
+    "redis": {"ok": true, "latency": "127.472µs"}
+  },
+  "workers_online": 2
+}
+```
+
+### 指标
+
+| 指标 | 类型 | 含义 |
 |------|------|------|
-| GET | `/metrics` | Prometheus 监控指标 |
+| `scheduler_job_total` | Counter | 已下发的任务实例总数 |
+| `scheduler_job_finished_total` | Counter | 已写入终态的实例总数 |
+| `scheduler_job_success_total` | Counter | 成功完成的任务数 |
+| `scheduler_job_failed_total` | Counter | 判定失败的任务数 |
+| `scheduler_worker_online_count` | Gauge | 当前在线 Worker 数 |
+| `scheduler_job_duration_seconds` | Histogram | 任务从实例创建到落终态的耗时分布 |
 
-## 监控面板
-
-访问 `http://localhost:8080/metrics` 查看监控指标：
+指标口径满足以下不变式（`finishInstance` 是唯一结算入口）：
 
 ```
-# HELP scheduler_job_total 任务执行总次数
-# TYPE scheduler_job_total counter
-scheduler_job_total 42
-
-# HELP scheduler_job_success_total 成功执行的任务总数
-# TYPE scheduler_job_success_total counter
-scheduler_job_success_total 38
-
-# HELP scheduler_job_failed_total 失败的任务总数
-# TYPE scheduler_job_failed_total counter
-scheduler_job_failed_total 4
-
-# HELP scheduler_worker_online_count 当前在线的 Worker 数量
-# TYPE scheduler_worker_online_count gauge
-scheduler_worker_online_count 1
-
-# HELP scheduler_job_duration_seconds 任务执行耗时分布（秒）
-# TYPE scheduler_job_duration_seconds histogram
-scheduler_job_duration_seconds_bucket{le="0.1"} 35
-scheduler_job_duration_seconds_bucket{le="0.5"} 40
-scheduler_job_duration_seconds_bucket{le="1"} 42
+success + failed + canceled == finished_total <= job_total
 ```
 
-## 技术亮点
+## 测试
 
-### 1. gRPC 双向流通信
-采用 gRPC 双向流（Bidirectional Streaming）替代传统 HTTP 轮询：
-- **低延迟**：长连接复用，无需频繁建立连接
-- **实时性**：任务下发和结果上报毫秒级响应
-- **心跳保活**：3 秒心跳机制，实时感知 Worker 状态
-
-### 2. Redis 分布式锁
-基于 `SETNX + Lua 脚本` 实现分布式锁：
-- **防重复调度**：多 Scheduler 实例部署时，保证同一任务只被一个实例调度
-- **防死锁**：设置过期时间，防止程序异常退出导致锁无法释放
-- **原子释放**：Lua 脚本保证"检查 + 删除"的原子性，防止误删他人锁
-
-### 3. 双重超时控制
-- **Worker 端**：`context.WithTimeout` 实现进程级超时，超时自动 kill 子进程
-- **Scheduler 端**：定时监控器每 10 秒检查超时任务，防止 Worker 假死
-
-### 4. 分层架构设计
+```bash
+make test          # 单元测试
+make test-race     # 竞态检测（需 CGO 与 C 编译器）
+make check         # 提交前完整检查：格式 + vet + 竞态测试
 ```
-Handler（HTTP 接口） → Service（业务逻辑） → Repository（数据访问）
+
+| 包 | 覆盖内容 |
+|----|----------|
+| `internal/lock` | 互斥性、冒充者不能释放他人锁、TTL 过期后可抢占、续期与锁丢失检测、50 并发抢锁恰好一个赢家 |
+| `internal/scheduler` | 重复注册只计一次在线数、旧连接退出不误删新连接、注销幂等、心跳巡检摘除超时连接 |
+| `internal/worker` | 重连指数退避曲线与上限、默认值填充 |
+| `internal/config` | 默认值、非法配置拒绝、文件加载、环境变量覆盖、非法值不破坏原配置 |
+
+需要 Redis 的用例在 Redis 不可用时自动跳过，保证 CI 环境可执行；
+可用 `DTS_TEST_REDIS_ADDR` 指定测试用的 Redis 地址。
+
+### 并发正确性
+
+竞态检测器通过全部用例，并用 `-race` 构建的真实二进制做了端到端验证
+（调度中心 + 3 个 Worker、同刻触发 6 个任务、运行 3 个调度周期）：
+**18 个实例全部成功，无任何数据竞争告警**，结果上报丢弃 0、心跳误判 0、锁丢失 0。
+
+```bash
+make build-race && bash bench/race_e2e.sh
 ```
-- **职责清晰**：每层只关注自己的职责
-- **依赖注入**：通过构造函数传递依赖，便于测试
-- **易于扩展**：新增功能只需在对应层添加代码
 
-## 开发计划
+### 调度延迟
 
-- [x] gRPC 双向流通信
-- [x] Cron 定时调度
-- [x] 随机路由策略
-- [x] Redis 分布式锁
-- [x] 任务超时控制
-- [x] 失败重试机制
-- [x] 任务取消功能
-- [x] Zap 结构化日志
-- [x] Prometheus 监控
-- [ ] Docker 容器化部署
-- [ ] 压测与性能优化
+40 个任务并发调度（3 个 Worker）实测：
+
+| 指标 | 数值 |
+|------|------|
+| p50 | 82.07 ms |
+| p90 | 133.95 ms |
+| p99 | 164.35 ms |
+| min / max | 24.46 / 172.02 ms |
+
+延迟口径为「建立实例 → 选取 Worker → gRPC 下发 → Worker 开始执行」。
+完整数据与复现方式见 [`docs/BENCHMARK.md`](docs/BENCHMARK.md)。
+
+## 关键设计决策
+
+### 为什么用 gRPC 双向流而不是 HTTP 轮询
+
+任务下发、结果上报、心跳、取消四类消息共用一条长连接，避免为每类交互单独设计接口与轮询周期。
+心跳让调度中心能在秒级感知 Worker 状态，而轮询方案的感知延迟受轮询周期限制。
+
+### 为什么持锁区间要覆盖到终态落库
+
+调度的互斥目标不是"防止同时下发"，而是**防止同一任务的两个实例同时处于运行中**。
+因此锁的生命周期必须覆盖任务的实际执行，而不只是下发动作。
+由于任务时长不可预知（命令可以是任意脚本），必须用看门狗续期，
+而不是一次性设置一个足够大的 TTL。
+
+### 为什么终态流转要用 CAS
+
+结果上报、超时巡检、用户取消是三条独立的并发路径，可能同时作用于同一实例。
+用条件更新（仅当状态仍为未终结态时方可写入）保证只有一个成功，
+避免"已完成的任务被超时巡检改写成失败"以及指标重复计数。
+
+### 为什么状态流转要早于任务下发
+
+Worker 可能在收到任务后数毫秒内完成并上报（例如 `echo`）。
+若先下发再置状态，上报会与状态更新竞争并导致结果被丢弃。
+置为 `running` 之后再下发，Worker 在收到消息前不可能产生上报，时序上天然安全。
+
+### 为什么超时判定要加宽限期
+
+Worker 端已用 `context.WithTimeout` 实现了进程级超时，正常情况下失败上报会先到达。
+调度中心侧的超时判定只是兜底（Worker 进程假死时收不到上报），
+加宽限期可避免同一任务被两侧同时判定为失败。
+
+## 已知限制
+
+这些是当前实现的真实约束：
+
+1. **单 Worker 上任务串行执行**：Worker 的收包循环同步执行任务，一个长任务执行期间
+   无法接收新任务，取消指令也只能对尚未开始执行的任务生效。
+   执行维度的并发能力目前依赖多 Worker 水平扩展。
+   原因是 gRPC 的 `stream.Send` 不支持并发调用，而心跳 goroutine 已在持续发送；
+   要做到真正的并发执行需要引入单一发送方 goroutine + 发送队列。
+2. **调度中心是单点**：多实例部署时靠 Redis 锁避免重复调度，但没有选主机制。
+3. **路由策略为随机**：未实现一致性哈希或基于负载的加权选择。
+4. **cron 精度为分钟级**：仅支持标准 5 段式表达式，不支持秒级触发。
+5. **无任务依赖**：不支持 DAG 编排与任务分片。
+6. **无认证与限流**：HTTP API 未做鉴权，仅适用于内网或受控环境。
+7. **实时日志未实现**：协议中定义了 `LogChunk` 消息，但未实现日志流式回传，
+   仅有任务结束后的完整输出。
+8. **删除任务不级联清理实例**：实例记录会保留，其状态由启动时的孤儿收敛流程兜底。
+
+## 后续计划
+
+- [ ] 任务分片：单任务拆分为 N 片并行下发并聚合结果
+- [ ] 调度中心选主（etcd / Raft），消除单点
+- [ ] Worker 执行并发化：单一发送方 goroutine + 发送队列
+- [ ] 路由策略升级：一致性哈希或基于负载的加权选择
+- [ ] 任务依赖 DAG 编排
+- [ ] 实时日志回传
+- [ ] API 认证与限流
+- [ ] 删除任务时级联收敛其运行中实例
 
 ## License
 
