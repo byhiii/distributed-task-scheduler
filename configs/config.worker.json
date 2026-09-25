@@ -4,5 +4,6 @@
   "heartbeat": {
     "interval": "3s",
     "timeout": "10s"
-  }
+  },
+  "health_addr": ":8081"
 }

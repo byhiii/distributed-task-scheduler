@@ -1,0 +1,125 @@
+# 完整的本地/演示环境：MySQL + Redis + Scheduler + 2 个 Worker
+#
+# 用法：
+#   docker compose up -d --build
+#   curl http://localhost:8080/readyz
+#   curl -X POST http://localhost:8080/api/v1/jobs -H 'Content-Type: application/json' \
+#     -d '{"name":"demo","command":"echo hello","cron":"* * * * *","timeout":30,"max_retry":2}'
+#
+# 容器内的服务名（mysql / redis）通过环境变量注入，覆盖 configs/config.json
+# 中的 127.0.0.1，无需为容器单独维护一份配置文件。
+
+name: distributed-task-scheduler
+
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: root123456
+      MYSQL_DATABASE: distributed_task_scheduler
+      MYSQL_CHARSET: utf8mb4
+      MYSQL_COLLATION: utf8mb4_unicode_ci
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      # Scheduler 启动时会向 MySQL 做连通性探测，这里确保探测发生在
+      # 数据库真正可接受连接之后，避免启动竞态
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot123456"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    ports:
+      - "3307:3306"
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    ports:
+      - "6380:6379"
+
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DTS_MYSQL_HOST: mysql
+      DTS_MYSQL_PORT: "3306"
+      DTS_MYSQL_USER: root
+      DTS_MYSQL_PASSWORD: root123456
+      DTS_MYSQL_DATABASE: distributed_task_scheduler
+      DTS_REDIS_ADDR: redis:6379
+      DTS_HTTP_ADDR: ":8080"
+      DTS_GRPC_ADDR: ":50051"
+      GIN_MODE: release
+    ports:
+      - "8080:8080"   # HTTP API / metrics / readyz
+      - "50051:50051" # gRPC 双向流
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  worker-1:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      scheduler:
+        condition: service_healthy
+    entrypoint: ["/app/worker"]
+    command: ["-config", "/app/configs/config.worker.json", "-id", "worker-1"]
+    environment:
+      DTS_SCHEDULER_ADDR: scheduler:50051
+      DTS_WORKER_HEALTH_ADDR: ":8081"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    deploy:
+      replicas: 1
+
+  worker-2:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      scheduler:
+        condition: service_healthy
+    entrypoint: ["/app/worker"]
+    command: ["-config", "/app/configs/config.worker.json", "-id", "worker-2"]
+    environment:
+      DTS_SCHEDULER_ADDR: scheduler:50051
+      DTS_WORKER_HEALTH_ADDR: ":8081"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  mysql_data:
+  redis_data:

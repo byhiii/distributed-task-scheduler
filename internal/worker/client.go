@@ -56,6 +56,23 @@ type Client struct {
 
 	mu           sync.Mutex
 	runningTasks map[string]context.CancelFunc
+
+	// connected 标记当前是否持有与 Scheduler 的有效连接，供就绪探针读取
+	connectedMu sync.RWMutex
+	connected   bool
+}
+
+// Connected 返回当前是否已与 Scheduler 建立连接
+func (c *Client) Connected() bool {
+	c.connectedMu.RLock()
+	defer c.connectedMu.RUnlock()
+	return c.connected
+}
+
+func (c *Client) setConnected(v bool) {
+	c.connectedMu.Lock()
+	c.connected = v
+	c.connectedMu.Unlock()
 }
 
 func NewClient(cfg Config, executor Executor) *Client {
@@ -136,6 +153,8 @@ func (c *Client) runOnce(ctx context.Context) error {
 	zap.L().Info("Worker 注册成功",
 		zap.String("worker_id", c.cfg.WorkerID),
 		zap.String("scheduler_addr", c.cfg.SchedulerAddr))
+	c.setConnected(true)
+	defer c.setConnected(false)
 
 	// 独立 goroutine 发送心跳。stream.Send 不允许并发调用，收包循环只读不写，
 	// 因此心跳是唯一的发送方，无需额外加锁。

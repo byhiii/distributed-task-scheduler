@@ -106,6 +106,13 @@ func (r *Registry) GetAll() []*WorkerConn {
 	return conns
 }
 
+// OnlineCount 返回当前在线 Worker 数量，供就绪探针使用
+func (r *Registry) OnlineCount() int {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return len(r.workers)
+}
+
 // StartHeartbeatWatch 心跳巡检：超过 offlineAfter 未收到任何消息的 Worker
 // 视为离线（进程假死、网络分区时 TCP 不会及时断开），主动摘除并记日志。
 func (r *Registry) StartHeartbeatWatch(interval, offlineAfter time.Duration) {

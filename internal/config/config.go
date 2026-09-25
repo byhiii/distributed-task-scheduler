@@ -85,6 +85,8 @@ type WorkerConfig struct {
 	SchedulerAddr string          `json:"scheduler_addr"`
 	IDPrefix      string          `json:"id_prefix"`
 	Heartbeat     HeartbeatConfig `json:"heartbeat"`
+	// HealthAddr 就绪探针监听地址，留空则不启动 HTTP 探针端点
+	HealthAddr string `json:"health_addr"`
 }
 
 // DefaultScheduler 返回内置默认值，使程序在没有配置文件时也能启动
@@ -108,6 +110,7 @@ func DefaultWorker() WorkerConfig {
 		SchedulerAddr: "127.0.0.1:50051",
 		IDPrefix:      "worker",
 		Heartbeat:     HeartbeatConfig{Interval: Duration(3 * time.Second), Timeout: Duration(10 * time.Second)},
+		HealthAddr:    ":8081",
 	}
 }
 
@@ -150,6 +153,7 @@ func (c *SchedulerConfig) ApplyEnv() {
 func (c *WorkerConfig) ApplyEnv() {
 	envStr("DTS_SCHEDULER_ADDR", &c.SchedulerAddr)
 	envStr("DTS_WORKER_ID_PREFIX", &c.IDPrefix)
+	envStr("DTS_WORKER_HEALTH_ADDR", &c.HealthAddr)
 	envDuration("DTS_HEARTBEAT_INTERVAL", &c.Heartbeat.Interval)
 	envDuration("DTS_HEARTBEAT_TIMEOUT", &c.Heartbeat.Timeout)
 }

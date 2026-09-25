@@ -9,8 +9,10 @@ import (
 	"syscall"
 
 	"distributed-task-scheduler/internal/config"
+	"distributed-task-scheduler/internal/health"
 	"distributed-task-scheduler/internal/worker"
 
+	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
 
@@ -55,12 +57,29 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	// Worker 的就绪探针：容器编排据此发现掉线的 Worker
+	if cfg.HealthAddr != "" {
+		go startHealthServer(cfg.HealthAddr, client.Connected, finalID)
+	}
+
 	zap.L().Info("Worker 启动中",
 		zap.String("worker_id", finalID),
-		zap.String("scheduler_addr", cfg.SchedulerAddr))
+		zap.String("scheduler_addr", cfg.SchedulerAddr),
+		zap.String("health_addr", cfg.HealthAddr))
 
 	if err := client.Run(ctx); err != nil && ctx.Err() == nil {
 		zap.L().Fatal("Worker 异常退出", zap.Error(err))
 	}
 	zap.L().Info("Worker 已停止")
+}
+
+func startHealthServer(addr string, conn health.ConnChecker, workerID string) {
+	r := gin.New()
+	r.Use(gin.Recovery())
+	r.GET("/readyz", health.WorkerHandler(conn, workerID))
+
+	if err := r.Run(addr); err != nil {
+		zap.L().Error("Worker 健康检查服务启动失败",
+			zap.String("addr", addr), zap.Error(err))
+	}
 }

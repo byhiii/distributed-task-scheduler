@@ -73,7 +73,8 @@ func main() {
 
 	r := gin.New()
 	r.Use(gin.Logger(), gin.Recovery())
-	router.SetupRouter(r, jobHandler, jobInstanceHandler)
+	// registry 实现 health.WorkerCounter，用于在就绪探针中上报在线 Worker 数
+	router.SetupRouter(r, jobHandler, jobInstanceHandler, registry)
 
 	// 优雅退出：收到信号后停止接收新请求，让在飞请求处理完
 	go func() {

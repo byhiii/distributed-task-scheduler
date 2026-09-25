@@ -47,6 +47,15 @@ func InitDB(cfg config.MySQLConfig) error {
 		return fmt.Errorf("表结构迁移失败: %w", err)
 	}
 
+	// AutoMigrate 内部会真正建立连接，但 GORM 的连接是惰性的，
+	// 这里再显式 ping 一次，确保"启动成功"等于"数据库确实可用"，
+	// 而不是等到第一次业务查询才暴露问题（容器编排依赖这个语义做健康检查）。
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := sqlDB.PingContext(ctx); err != nil {
+		return fmt.Errorf("MySQL 连通性探测失败: %w", err)
+	}
+
 	DB = db
 	return nil
 }

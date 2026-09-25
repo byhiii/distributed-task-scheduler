@@ -1,0 +1,13 @@
+.git
+.gitignore
+.trae
+.idea
+.vscode
+bin/
+*.exe
+*.log
+logs/
+configs/config.local.json
+configs/*.local.json
+_baseline_evidence/
+README.md
