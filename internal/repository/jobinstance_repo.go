@@ -107,6 +107,23 @@ func (r *JobInstanceRepo) FindRunningInstances() ([]model.JobInstance, error) {
 	return instances, err
 }
 
+// FailOrphanInstances 把任务定义已不存在（被删除）的 running 实例收敛为失败。
+//
+// 这类实例无法被监控，也永远不会收到结果：超时监控需要任务定义来推算截止
+// 时间，重试需要任务定义来取得命令。若只是跳过它们，实例会永久停留在 running，
+// 成为无法自愈的孤儿记录（实测数据库中积压了 3 条 2026-09-23 的记录）。
+//
+// 关联条件显式带上 deleted_at IS NULL：GORM 的软删除会让被删任务在普通查询中
+// 不可见，必须显式声明"未删除"才能得到正确的存活任务集合。
+func (r *JobInstanceRepo) FailOrphanInstances(reason string) (int64, error) {
+	alive := r.db.Model(&model.Job{}).Select("id").Where("deleted_at IS NULL")
+	tx := r.db.Model(&model.JobInstance{}).
+		Where("status = ?", "running").
+		Where("job_id NOT IN (?)", alive).
+		Updates(map[string]any{"status": "failed", "error": reason})
+	return tx.RowsAffected, tx.Error
+}
+
 // FindInstanceByJobID 根据 JobID 查找所有执行记录（按时间倒序）
 func (r *JobInstanceRepo) FindInstanceByJobID(jobID uint) ([]model.JobInstance, error) {
 	var instances []model.JobInstance

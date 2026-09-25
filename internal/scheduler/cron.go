@@ -126,7 +126,19 @@ func (s *JobScheduler) Start() {
 // restoreRunningInstances 从数据库恢复超时监控。
 // 进程内的 deadlines 表在重启后会全部丢失，若不重建，重启前下发的任务
 // 将永远失去超时兜底，卡在 running 状态成为孤儿记录。
+//
+// 任务定义已被删除的实例单独处理：既无法推算截止时间（缺任务定义），
+// 也不可能被重试（重试需要任务命令），因此直接收敛为失败。
+// 原实现对这类实例只是 continue 跳过，导致它们永久停留在 running。
 func (s *JobScheduler) restoreRunningInstances() {
+	if n, err := s.jobInstanceRepo.FailOrphanInstances("任务定义已删除，无法继续监控"); err != nil {
+		zap.L().Error("收敛孤儿实例失败", zap.Error(err))
+	} else if n > 0 {
+		zap.L().Warn("已将任务定义已删除的实例收敛为失败", zap.Int64("count", n))
+		metrics.JobTotalFinished.Add(float64(n))
+		metrics.JobFailedTotal.Add(float64(n))
+	}
+
 	instances, err := s.jobInstanceRepo.FindRunningInstances()
 	if err != nil {
 		zap.L().Error("恢复在飞任务失败", zap.Error(err))
@@ -141,6 +153,7 @@ func (s *JobScheduler) restoreRunningInstances() {
 	for _, ins := range instances {
 		job, err := s.jobRepo.FindByID(ins.JobID)
 		if err != nil {
+			// 已由 FailOrphanInstances 收敛，这里是并发窗口的兜底
 			continue
 		}
 		// 以"创建时间 + 超时"为基准。若已过期，巡检会在下一轮立即处理。
