@@ -127,7 +127,7 @@ Unix 侧把子进程放入独立进程组，超时或取消时终止整个进程
                     │              Scheduler                   │
    HTTP API ───────▶│  ┌────────┐ ┌────────┐ ┌──────────────┐  │
    /metrics         │  │  Gin   │ │  gRPC  │ │ JobScheduler │  │
-   /readyz          │  │  :8080 │ │ :50051 │ │  (cron)      │  │
+   /readyz          │  │  :8081 │ │ :50051 │ │  (cron)      │  │
                     │  └────────┘ └────────┘ └──────────────┘  │
                     │       │          │             │         │
                     │  ┌────▼──────────▼─────────────▼──────┐  │
@@ -190,10 +190,10 @@ Unix 侧把子进程放入独立进程组，超时或取消时终止整个进程
 ```bash
 make docker-up          # 或 docker compose up -d --build
 
-curl -s http://localhost:8080/readyz
+curl -s http://localhost:8081/readyz
 # {"status":"ready","components":{"mysql":{"ok":true,...},"redis":{"ok":true,...}},"workers_online":2}
 
-curl -X POST http://localhost:8080/api/v1/jobs \
+curl -X POST http://localhost:8081/api/v1/jobs \
   -H 'Content-Type: application/json' \
   -d '{"name":"演示任务","command":"echo hello","cron":"* * * * *","timeout":30,"max_retry":2}'
 
@@ -262,7 +262,7 @@ DTS_MYSQL_HOST=db.internal DTS_REDIS_ADDR=redis:6379 go run ./cmd/scheduler
 启用 / 禁用：
 
 ```bash
-curl -X PUT http://localhost:8080/api/v1/jobs/1/enabled \
+curl -X PUT http://localhost:8081/api/v1/jobs/1/enabled \
   -H 'Content-Type: application/json' -d '{"enabled":false}'
 ```
 

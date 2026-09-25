@@ -2,8 +2,8 @@
 #
 # 用法：
 #   docker compose up -d --build
-#   curl http://localhost:8080/readyz
-#   curl -X POST http://localhost:8080/api/v1/jobs -H 'Content-Type: application/json' \
+#   curl http://localhost:8081/readyz
+#   curl -X POST http://localhost:8081/api/v1/jobs -H 'Content-Type: application/json' \
 #     -d '{"name":"demo","command":"echo hello","cron":"* * * * *","timeout":30,"max_retry":2}'
 #
 # 容器内的服务名（mysql / redis）通过环境变量注入，覆盖 configs/config.json
@@ -64,14 +64,14 @@ services:
       DTS_MYSQL_PASSWORD: root123456
       DTS_MYSQL_DATABASE: distributed_task_scheduler
       DTS_REDIS_ADDR: redis:6379
-      DTS_HTTP_ADDR: ":8080"
+      DTS_HTTP_ADDR: ":8081"
       DTS_GRPC_ADDR: ":50051"
       GIN_MODE: release
     ports:
-      - "8080:8080"   # HTTP API / metrics / readyz
+      - "8081:8081"   # HTTP API / metrics / readyz
       - "50051:50051" # gRPC 双向流
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/readyz"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/readyz"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -89,9 +89,9 @@ services:
     command: ["-config", "/app/configs/config.worker.json", "-id", "worker-1"]
     environment:
       DTS_SCHEDULER_ADDR: scheduler:50051
-      DTS_WORKER_HEALTH_ADDR: ":8081"
+      DTS_WORKER_HEALTH_ADDR: ":8082"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/readyz"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8082/readyz"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -111,9 +111,9 @@ services:
     command: ["-config", "/app/configs/config.worker.json", "-id", "worker-2"]
     environment:
       DTS_SCHEDULER_ADDR: scheduler:50051
-      DTS_WORKER_HEALTH_ADDR: ":8081"
+      DTS_WORKER_HEALTH_ADDR: ":8082"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/readyz"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8082/readyz"]
       interval: 10s
       timeout: 5s
       retries: 5

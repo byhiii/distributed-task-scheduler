@@ -133,7 +133,7 @@ success + failed + canceled == finished_total <= job_total
 
 ```bash
 # 运行任意负载后对比指标与数据库终态
-curl -s http://localhost:8080/metrics | grep -E 'scheduler_(job_total|job_finished_total|job_success_total|job_failed_total)'
+curl -s http://localhost:8081/metrics | grep -E 'scheduler_(job_total|job_finished_total|job_success_total|job_failed_total)'
 mysql -uroot -p -D distributed_task_scheduler \
   -e "SELECT status, COUNT(*) FROM job_instances GROUP BY status;"
 ```

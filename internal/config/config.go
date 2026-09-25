@@ -98,7 +98,7 @@ func DefaultScheduler() SchedulerConfig {
 		},
 		Redis:               RedisConfig{Addr: "127.0.0.1:6379"},
 		GRPC:                GRPCConfig{Addr: ":50051"},
-		HTTP:                HTTPConfig{Addr: ":8080"},
+		HTTP:                HTTPConfig{Addr: ":8081"},
 		Heartbeat:           HeartbeatConfig{Interval: Duration(3 * time.Second), Timeout: Duration(10 * time.Second)},
 		TimeoutScanInterval: Duration(2 * time.Second),
 	}
@@ -110,7 +110,7 @@ func DefaultWorker() WorkerConfig {
 		SchedulerAddr: "127.0.0.1:50051",
 		IDPrefix:      "worker",
 		Heartbeat:     HeartbeatConfig{Interval: Duration(3 * time.Second), Timeout: Duration(10 * time.Second)},
-		HealthAddr:    ":8081",
+		HealthAddr:    ":8082",
 	}
 }
 
