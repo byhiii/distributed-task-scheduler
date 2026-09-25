@@ -62,8 +62,8 @@ check: fmt-check vet test-race ## 提交前完整检查
 docker-up: ## 一键启动完整环境
 	docker compose up -d --build
 	@echo "等待就绪..."
-	@until curl -fsS http://localhost:8081/readyz >/dev/null 2>&1; do sleep 2; done
-	@curl -s http://localhost:8081/readyz; echo
+	@until curl -fsS http://localhost:8080/readyz >/dev/null 2>&1; do sleep 2; done
+	@curl -s http://localhost:8080/readyz; echo
 
 docker-down: ## 停止并移除容器
 	docker compose down

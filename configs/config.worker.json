@@ -5,5 +5,5 @@
     "interval": "3s",
     "timeout": "10s"
   },
-  "health_addr": ":8082"
+  "health_addr": ":8081"
 }
