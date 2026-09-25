@@ -1,0 +1,19 @@
+# 构建产物
+/bin/
+*.exe
+*.test
+*.out
+
+# 本地覆盖的配置（含真实密码），只提交 configs/*.example.json
+configs/config.local.json
+configs/config.worker.local.json
+
+# 编辑器 / IDE
+.trae/
+.idea/
+.vscode/
+*.swp
+
+# 运行期产物
+logs/
+*.log

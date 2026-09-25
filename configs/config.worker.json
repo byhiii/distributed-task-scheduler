@@ -1,0 +1,8 @@
+{
+  "scheduler_addr": "127.0.0.1:50051",
+  "id_prefix": "worker",
+  "heartbeat": {
+    "interval": "3s",
+    "timeout": "10s"
+  }
+}

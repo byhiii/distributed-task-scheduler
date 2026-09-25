@@ -15,11 +15,10 @@ import (
 	"google.golang.org/grpc"
 )
 
-// heartbeatInterval / heartbeatTimeout 心跳巡检参数：每 3 秒扫描一次，
-// 超过 10 秒未收到任何消息的 Worker 判定离线（容忍 3 个心跳周期的抖动）。
 const (
-	heartbeatInterval = 3 * time.Second
-	heartbeatTimeout  = 10 * time.Second
+	// heartbeatTimeout 判定 Worker 离线的心跳超时。
+	// 巡检周期取超时的三分之一，保证连续 3 个心跳周期未收到消息才判定离线。
+	heartbeatTimeout = 10 * time.Second
 )
 
 type Server struct {
@@ -27,21 +26,47 @@ type Server struct {
 	registry        *Registry
 	jobRepo         *repository.JobRePo
 	jobInstanceRepo *repository.JobInstanceRepo
+	scheduler       *JobScheduler
 	Router          Router
+	grpcAddr        string
 }
 
 func NewServer(
 	registry *Registry,
 	jobRepo *repository.JobRePo,
 	jobInstanceRepo *repository.JobInstanceRepo,
+	scheduler *JobScheduler,
 	Router Router,
+	grpcAddr string,
 ) *Server {
+	if grpcAddr == "" {
+		grpcAddr = ":50051"
+	}
 	return &Server{
 		registry:        registry,
 		jobRepo:         jobRepo,
 		jobInstanceRepo: jobInstanceRepo,
+		scheduler:       scheduler,
 		Router:          Router,
+		grpcAddr:        grpcAddr,
 	}
+}
+
+func (s *Server) Start() error {
+	// 巡检周期取心跳超时的 1/3，由配置统一注入
+	s.registry.StartHeartbeatWatch(heartbeatTimeout/3, heartbeatTimeout)
+
+	grpcServer := grpc.NewServer()
+	api.RegisterSchedulerServiceServer(grpcServer, s)
+
+	s.scheduler.Start()
+
+	listener, err := net.Listen("tcp", s.grpcAddr)
+	if err != nil {
+		return err
+	}
+	zap.L().Info("gRPC 服务启动", zap.String("addr", s.grpcAddr))
+	return grpcServer.Serve(listener)
 }
 
 func (s *Server) Connect(stream api.SchedulerService_ConnectServer) error {
@@ -103,11 +128,9 @@ func (s *Server) handleTaskResult(workerID string, result *api.TaskResult) {
 		zap.String("worker_id", workerID),
 		zap.String("instance_id", result.InstanceId))
 
-	// 计算任务耗时
 	instance, _ := s.jobInstanceRepo.FindInstanceByInstanceID(result.InstanceId)
 	if instance != nil {
-		duration := time.Since(instance.CreatedAt)
-		metrics.JobDuration.Observe(duration.Seconds())
+		metrics.JobDuration.Observe(time.Since(instance.CreatedAt).Seconds())
 	}
 
 	status := "success"
@@ -115,12 +138,28 @@ func (s *Server) handleTaskResult(workerID string, result *api.TaskResult) {
 		status = "failed"
 	}
 
-	s.jobInstanceRepo.UpdateJobInstance(result.InstanceId, status, result.Output, result.Error)
+	finished, err := s.scheduler.finishInstance(result.InstanceId, status, result.Error)
+	if err != nil {
+		zap.L().Error("更新任务终态失败",
+			zap.String("instance_id", result.InstanceId), zap.Error(err))
+		return
+	}
+	if !finished {
+		zap.L().Warn("实例已不处于运行态，忽略本次结果上报",
+			zap.String("instance_id", result.InstanceId),
+			zap.String("reported_status", status))
+		return
+	}
 
-	if status == "success" {
-		metrics.JobSuccessTotal.Inc()
-	} else {
-		metrics.JobFailedTotal.Inc()
+	// 输出内容单独写入，不与状态流转耦合
+	if result.Output != "" {
+		if err := s.jobInstanceRepo.UpdateJobInstanceOutput(result.InstanceId, result.Output); err != nil {
+			zap.L().Error("写入任务输出失败",
+				zap.String("instance_id", result.InstanceId), zap.Error(err))
+		}
+	}
+
+	if status == "failed" {
 		go s.RetryTask(result.InstanceId)
 	}
 }
@@ -140,27 +179,14 @@ func (s *Server) cleanupWorkerTasks(workerID string) {
 		zap.String("worker_id", workerID),
 		zap.Int("count", len(instances)))
 
+	// 批量更新绕过了 finishInstance，这里补记指标以保持口径一致
+	metrics.JobTotalFinished.Add(float64(len(instances)))
+	metrics.JobFailedTotal.Add(float64(len(instances)))
+
 	for _, id := range instances {
+		s.scheduler.clearDeadline(id)
 		go s.RetryTask(id)
 	}
-}
-
-func (s *Server) Start() error {
-	s.registry.StartHeartbeatWatch(heartbeatInterval, heartbeatTimeout)
-
-	cronScheduler := NewCronScheduler(s.jobRepo, s.jobInstanceRepo, s.registry, s.Router)
-
-	grpcServer := grpc.NewServer()
-	api.RegisterSchedulerServiceServer(grpcServer, s)
-
-	cronScheduler.Start()
-
-	listener, err := net.Listen("tcp", ":50051")
-	if err != nil {
-		return err
-	}
-	zap.L().Info("gRPC 服务启动", zap.String("addr", ":50051"))
-	return grpcServer.Serve(listener)
 }
 
 func (s *Server) CancelTask(instanceID string) error {
@@ -177,22 +203,24 @@ func (s *Server) CancelTask(instanceID string) error {
 
 	workerConn := s.registry.Get(instance.WorkerID)
 	if workerConn == nil {
-		s.jobInstanceRepo.UpdateJobInstance(instanceID, "failed", "", "worker offline during cancel")
+		if _, err := s.scheduler.finishInstance(instanceID, "failed", "worker offline during cancel"); err != nil {
+			zap.L().Error("更新任务终态失败", zap.String("instance_id", instanceID), zap.Error(err))
+		}
 		return fmt.Errorf("Worker %s 已离线，任务已标记为失败", instance.WorkerID)
 	}
 
 	cancelMsg := &api.SchedulerMessage{
 		Type: &api.SchedulerMessage_TaskCancel{
-			TaskCancel: &api.TaskCancel{
-				InstanceId: instanceID,
-			},
+			TaskCancel: &api.TaskCancel{InstanceId: instanceID},
 		},
 	}
 
 	select {
 	case workerConn.SendCh <- cancelMsg:
 		zap.L().Info("取消指令已发送", zap.String("worker_id", instance.WorkerID))
-		s.jobInstanceRepo.UpdateJobInstance(instanceID, "canceled", "", "canceled by user")
+		if _, err := s.scheduler.finishInstance(instanceID, "canceled", "canceled by user"); err != nil {
+			zap.L().Error("更新取消状态失败", zap.String("instance_id", instanceID), zap.Error(err))
+		}
 		return nil
 	default:
 		return fmt.Errorf("Worker 通道已满，取消失败")
@@ -215,7 +243,8 @@ func (s *Server) RetryTask(instanceID string) {
 	}
 
 	if instance.RetryCount >= job.MaxRetry {
-		zap.L().Info("达到最大重试次数，放弃重试", zap.String("instance_id", instanceID), zap.Int("max_retry", job.MaxRetry))
+		zap.L().Info("达到最大重试次数，放弃重试",
+			zap.String("instance_id", instanceID), zap.Int("max_retry", job.MaxRetry))
 		return
 	}
 
@@ -228,19 +257,21 @@ func (s *Server) RetryTask(instanceID string) {
 		CreatedAt:  time.Now(),
 		UpdatedAt:  time.Now(),
 	}
-
 	if err := s.jobInstanceRepo.CreateJobInstance(newInstance); err != nil {
 		zap.L().Error("创建重试实例失败", zap.Error(err))
 		return
 	}
+	zap.L().Info("创建重试实例成功",
+		zap.String("instance_id", newInstanceID), zap.Int("retry_count", newInstance.RetryCount))
 
-	zap.L().Info("创建重试实例成功", zap.String("instance_id", newInstanceID), zap.Int("retry_count", newInstance.RetryCount))
-
-	workerconns := s.registry.GetAll()
-	workerConn := s.Router.Route(workerconns)
+	workerConns := s.registry.GetAll()
+	workerConn := s.Router.Route(workerConns)
 	if workerConn == nil {
 		zap.L().Error("没有可用的 Worker 执行重试任务", zap.String("instance_id", newInstanceID))
+		// 重试实例从未下发成功，不经过 finishInstance，直接落终态
 		s.jobInstanceRepo.UpdateJobInstance(newInstanceID, "failed", "", "no available worker for retry")
+		metrics.JobTotalFinished.Inc()
+		metrics.JobFailedTotal.Inc()
 		return
 	}
 
@@ -256,11 +287,17 @@ func (s *Server) RetryTask(instanceID string) {
 
 	select {
 	case workerConn.SendCh <- taskMsg:
-		zap.L().Info("重试任务已下发", zap.String("worker_id", workerConn.WorkerID), zap.String("instance_id", newInstanceID))
-		s.jobInstanceRepo.UpdateJobInstance(newInstanceID, "running", "", "")
+		zap.L().Info("重试任务已下发",
+			zap.String("worker_id", workerConn.WorkerID),
+			zap.String("instance_id", newInstanceID))
+		// 先写 worker_id 再置 running，避免产生"running 但无 worker"的孤儿实例
 		s.jobInstanceRepo.UpdateWorkerID(newInstanceID, workerConn.WorkerID)
+		s.jobInstanceRepo.UpdateJobInstance(newInstanceID, "running", "", "")
+		s.scheduler.trackDeadline(newInstanceID, time.Duration(job.Timeout)*time.Second)
 	default:
 		zap.L().Error("Worker 通道已满，重试任务丢弃", zap.String("instance_id", newInstanceID))
 		s.jobInstanceRepo.UpdateJobInstance(newInstanceID, "failed", "", "worker channel full")
+		metrics.JobTotalFinished.Inc()
+		metrics.JobFailedTotal.Inc()
 	}
 }

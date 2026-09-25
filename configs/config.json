@@ -1,0 +1,25 @@
+{
+  "mysql": {
+    "host": "127.0.0.1",
+    "port": 3306,
+    "user": "root",
+    "password": "123456",
+    "database": "distributed_task_scheduler"
+  },
+  "redis": {
+    "addr": "127.0.0.1:6379",
+    "password": "",
+    "db": 0
+  },
+  "grpc": {
+    "addr": ":50051"
+  },
+  "http": {
+    "addr": ":8080"
+  },
+  "heartbeat": {
+    "interval": "3s",
+    "timeout": "10s"
+  },
+  "timeout_scan_interval": "2s"
+}

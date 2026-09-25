@@ -26,9 +26,9 @@ func (r *JobInstanceRepo) UpdateJobInstance(instanceID, status, output, errMsg s
 	}).Error
 }
 
-// UpdateJobInstanceStatus 仅更新状态字段，用于状态机流转。
-// where 里带上期望的当前状态做 CAS：并发上报与超时巡检同时到达时，
-// 只有第一个能改成功，避免"已完成的任务被超时巡检改写成失败"。
+// FinishJobInstance 把实例从"未终结态"（pending 或 running）流转到终态。
+// 并发上报与超时巡检同时到达时，只有第一个能改成功；返回 false 表示状态
+// 已被其他路径改过，调用方不应再计入指标或触发重试。
 func (r *JobInstanceRepo) UpdateJobInstanceStatus(instanceID, from, to, errMsg string) (bool, error) {
 	tx := r.db.Model(&model.JobInstance{}).
 		Where("id = ? AND status = ?", instanceID, from).
@@ -37,6 +37,26 @@ func (r *JobInstanceRepo) UpdateJobInstanceStatus(instanceID, from, to, errMsg s
 		return false, tx.Error
 	}
 	return tx.RowsAffected > 0, nil
+}
+
+// FinishJobInstance 允许 pending / running 两种前置状态，供状态流转使用。
+// pending 也要接受：实例在置为 running 之前就可能因 Worker 通道满等原因
+// 直接终结，此时前置状态仍是 pending。
+func (r *JobInstanceRepo) FinishJobInstance(instanceID, to, errMsg string) (bool, error) {
+	tx := r.db.Model(&model.JobInstance{}).
+		Where("id = ? AND status IN ?", instanceID, []string{"pending", "running"}).
+		Updates(map[string]any{"status": to, "error": errMsg})
+	if tx.Error != nil {
+		return false, tx.Error
+	}
+	return tx.RowsAffected > 0, nil
+}
+
+// UpdateJobInstanceOutput 单独写入任务输出，不触碰状态字段
+func (r *JobInstanceRepo) UpdateJobInstanceOutput(instanceID, output string) error {
+	return r.db.Model(&model.JobInstance{}).
+		Where("id = ?", instanceID).
+		Update("output", output).Error
 }
 
 func (r *JobInstanceRepo) FindByJobID(jobID uint) (*model.JobInstance, error) {

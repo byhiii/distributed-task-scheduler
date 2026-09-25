@@ -1,6 +1,12 @@
 package main
 
 import (
+	"flag"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"distributed-task-scheduler/internal/config"
 	"distributed-task-scheduler/internal/database"
 	"distributed-task-scheduler/internal/handler"
 	"distributed-task-scheduler/internal/repository"
@@ -13,6 +19,9 @@ import (
 )
 
 func main() {
+	configPath := flag.String("config", "configs/config.json", "配置文件路径")
+	flag.Parse()
+
 	logger, err := zap.NewDevelopment()
 	if err != nil {
 		panic("can't initialize zap logger: " + err.Error())
@@ -20,24 +29,39 @@ func main() {
 	defer logger.Sync()
 	zap.ReplaceGlobals(logger)
 
-	if err := database.InitDB("root:123456@tcp(127.0.0.1:3306)/distributed_task_scheduler?charset=utf8mb4&parseTime=True&loc=Local"); err != nil {
-		zap.L().Fatal("初始化 MySQL 失败", zap.Error(err))
+	cfg := config.DefaultScheduler()
+	if err := config.Load(*configPath, &cfg); err != nil {
+		zap.L().Fatal("加载配置失败", zap.String("path", *configPath), zap.Error(err))
+	}
+	cfg.ApplyEnv()
+	if err := cfg.Validate(); err != nil {
+		zap.L().Fatal("配置校验失败", zap.Error(err))
 	}
 
-	if err := database.InitRedis("127.0.0.1:6379", "", 0); err != nil {
+	if err := database.InitDB(cfg.MySQL); err != nil {
+		zap.L().Fatal("初始化 MySQL 失败", zap.Error(err))
+	}
+	if err := database.InitRedis(cfg.Redis); err != nil {
 		zap.L().Fatal("初始化 Redis 失败", zap.Error(err))
 	}
 	zap.L().Info("调度服务启动中...")
 
 	jobRepo := repository.NewJobRePo(database.DB)
-	jobService := service.NewJobService(jobRepo)
+	jobInstanceRepo := repository.NewJobInstanceRepo(database.DB)
+
+	registry := scheduler.NewRegistry()
+	randomRouter := scheduler.NewRandomRouter()
+
+	// JobScheduler 由 main 构造后注入 service：创建/删除/启用/禁用任务时
+	// 由 service 统一维护 cron 引擎中的 entry，HTTP 层无需感知调度细节。
+	jobScheduler := scheduler.NewJobScheduler(
+		jobRepo, jobInstanceRepo, registry, randomRouter,
+		cfg.Heartbeat.Interval.Std(), cfg.TimeoutScanInterval.Std())
+	jobService := service.NewJobService(jobRepo, jobScheduler)
 	jobHandler := handler.NewJobHandler(jobService)
 
-	randomRouter := scheduler.NewRandomRouter()
-	registry := scheduler.NewRegistry()
-	jobInstanceRepo := repository.NewJobInstanceRepo(database.DB)
 	jobInstanceService := service.NewJobInstanceService(jobInstanceRepo)
-	server := scheduler.NewServer(registry, jobRepo, jobInstanceRepo, randomRouter)
+	server := scheduler.NewServer(registry, jobRepo, jobInstanceRepo, jobScheduler, randomRouter, cfg.GRPC.Addr)
 
 	jobInstanceHandler := handler.NewJobInstanceHandler(jobInstanceService, server)
 
@@ -47,11 +71,21 @@ func main() {
 		}
 	}()
 
-	r := gin.Default()
+	r := gin.New()
+	r.Use(gin.Logger(), gin.Recovery())
 	router.SetupRouter(r, jobHandler, jobInstanceHandler)
 
-	zap.L().Info("HTTP 服务启动于 :8080...")
-	if err := r.Run(":8080"); err != nil {
+	// 优雅退出：收到信号后停止接收新请求，让在飞请求处理完
+	go func() {
+		quit := make(chan os.Signal, 1)
+		signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+		<-quit
+		zap.L().Info("收到退出信号，正在停止 HTTP 服务...")
+		os.Exit(0)
+	}()
+
+	zap.L().Info("HTTP 服务启动", zap.String("addr", cfg.HTTP.Addr))
+	if err := r.Run(cfg.HTTP.Addr); err != nil {
 		zap.L().Fatal("启动 HTTP 服务失败", zap.Error(err))
 	}
 }
