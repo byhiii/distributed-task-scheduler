@@ -1,0 +1,72 @@
+syntax = "proto3";
+
+package scheduler;
+option go_package = "./internal/api;api";
+
+// SchedulerService 是 Worker 和 Scheduler 之间的双向流通信接口
+service SchedulerService {
+      // Connect 建立长连接，用于心跳、任务下发、结果上报等
+  rpc Connect(stream WorkerMessage) returns (stream SchedulerMessage);
+}
+
+message WorkerMessage {
+  oneof type {
+    RegisterRequest register = 1;
+    HeartbeatRequest heartbeat = 2;
+    TaskResult task_result = 3;
+    LogChunk log_chunk = 4;
+  }
+}
+
+message SchedulerMessage {
+  oneof type {
+    Task task = 1;
+    TaskCancel task_cancel = 2;
+    HeartbeatAck heartbeat_ack = 3;
+  }
+}
+
+message RegisterRequest {
+  string worker_id = 1; // Worker 的唯一 ID
+  string ip = 2; // Worker 的 IP
+  int32 port = 3; // Worker 的端口
+}
+
+message HeartbeatRequest {
+  string worker_id = 1; // 我是谁
+  int64 timestamp = 2; // 当前时间戳
+}
+
+message Task {
+  string instance_id = 1; // 任务实例 ID
+  string command = 2; // 要执行的命令
+  int64 timeout = 3; // 超时时间（秒）
+}
+
+// 定义枚举：只有这几种状态
+enum TaskStatus {
+  TASK_STATUS_UNSPECIFIED = 0; // 默认值（未指定）
+  TASK_STATUS_SUCCESS = 1; // 成功
+  TASK_STATUS_FAILED = 2; // 失败
+  TASK_STATUS_TIMEOUT = 3; // 超时
+}
+
+message TaskResult {
+  string instance_id = 1; // ← 必须有
+  TaskStatus status = 2; // ← 你用了枚举，很好
+  string output = 3; // ← 必须有
+  string error=4;
+}
+
+message TaskCancel {
+  string instance_id = 1; // 要取消的任务 ID
+}
+
+message LogChunk {
+  string instance_id = 1; // 任务实例 ID
+  string content = 2; // 日志内容
+}
+
+message HeartbeatAck {
+  int64 timestamp = 1; // Scheduler 收到心跳的时间
+}
