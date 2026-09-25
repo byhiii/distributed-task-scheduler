@@ -26,6 +26,19 @@ func (r *JobInstanceRepo) UpdateJobInstance(instanceID, status, output, errMsg s
 	}).Error
 }
 
+// UpdateJobInstanceStatus 仅更新状态字段，用于状态机流转。
+// where 里带上期望的当前状态做 CAS：并发上报与超时巡检同时到达时，
+// 只有第一个能改成功，避免"已完成的任务被超时巡检改写成失败"。
+func (r *JobInstanceRepo) UpdateJobInstanceStatus(instanceID, from, to, errMsg string) (bool, error) {
+	tx := r.db.Model(&model.JobInstance{}).
+		Where("id = ? AND status = ?", instanceID, from).
+		Updates(map[string]any{"status": to, "error": errMsg})
+	if tx.Error != nil {
+		return false, tx.Error
+	}
+	return tx.RowsAffected > 0, nil
+}
+
 func (r *JobInstanceRepo) FindByJobID(jobID uint) (*model.JobInstance, error) {
 	var instance model.JobInstance
 	err := r.db.Where("job_id = ?", jobID).Order("created_at DESC").First(&instance).Error
@@ -39,23 +52,49 @@ func (r *JobInstanceRepo) UpdateWorkerID(instanceID, workerID string) error {
 	return r.db.Model(&model.JobInstance{}).Where("id = ?", instanceID).Update("worker_id", workerID).Error
 }
 
-func (r *JobInstanceRepo) FailRunningTasksByWorker(workerID string) error {
-	return r.db.Model(&model.JobInstance{}).Where("worker_id = ? AND status = ?", workerID, "running").Updates(map[string]interface{}{
-		"status": "failed",
-		"error":  "worker disconnected",
-	}).Error
+// FailRunningTasksByWorker 把某个 Worker 名下仍在 running 的实例标记为失败，
+// 并返回这些实例 ID，供上层触发重试。
+// 只标记不返回，会让"Worker 掉线"这条路径完全绕过重试机制。
+func (r *JobInstanceRepo) FailRunningTasksByWorker(workerID string) ([]string, error) {
+	var ids []string
+	err := r.db.Model(&model.JobInstance{}).
+		Where("worker_id = ? AND status = ?", workerID, "running").
+		Pluck("id", &ids).Error
+	if err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
+	err = r.db.Model(&model.JobInstance{}).
+		Where("worker_id = ? AND status = ?", workerID, "running").
+		Updates(map[string]interface{}{
+			"status": "failed",
+			"error":  "worker disconnected",
+		}).Error
+	if err != nil {
+		return nil, err
+	}
+	return ids, nil
 }
 
-// FindByJobID 根据 JobID 查找所有执行记录（按时间倒序）
+// FindRunningInstances 返回全部 running 实例，用于 Scheduler 重启后
+// 从数据库重建超时监控（进程内的超时表在重启后会全部丢失）。
+func (r *JobInstanceRepo) FindRunningInstances() ([]model.JobInstance, error) {
+	var instances []model.JobInstance
+	err := r.db.Where("status = ?", "running").Find(&instances).Error
+	return instances, err
+}
+
+// FindInstanceByJobID 根据 JobID 查找所有执行记录（按时间倒序）
 func (r *JobInstanceRepo) FindInstanceByJobID(jobID uint) ([]model.JobInstance, error) {
 	var instances []model.JobInstance
-	// 查询条件：job_id = ?
-	// 排序：created_at DESC（最新的排在最前面）
 	err := r.db.Where("job_id = ?", jobID).Order("created_at DESC").Find(&instances).Error
 	return instances, err
 }
 
-// FindByID 根据实例 ID 查找任务实例
+// FindInstanceByInstanceID 根据实例 ID 查找任务实例
 func (r *JobInstanceRepo) FindInstanceByInstanceID(instanceID string) (*model.JobInstance, error) {
 	var instance model.JobInstance
 	err := r.db.Where("id = ?", instanceID).First(&instance).Error

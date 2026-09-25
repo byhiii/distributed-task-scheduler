@@ -1,17 +1,25 @@
 package scheduler
 
 import (
-	"distributed-task-scheduler/internal/api"
-	"distributed-task-scheduler/internal/metrics"
-	"distributed-task-scheduler/internal/model"
-	"distributed-task-scheduler/internal/repository"
 	"errors"
 	"fmt"
 	"net"
 	"time"
 
+	"distributed-task-scheduler/internal/api"
+	"distributed-task-scheduler/internal/metrics"
+	"distributed-task-scheduler/internal/model"
+	"distributed-task-scheduler/internal/repository"
+
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
+)
+
+// heartbeatInterval / heartbeatTimeout 心跳巡检参数：每 3 秒扫描一次，
+// 超过 10 秒未收到任何消息的 Worker 判定离线（容忍 3 个心跳周期的抖动）。
+const (
+	heartbeatInterval = 3 * time.Second
+	heartbeatTimeout  = 10 * time.Second
 )
 
 type Server struct {
@@ -45,22 +53,18 @@ func (s *Server) Connect(stream api.SchedulerService_ConnectServer) error {
 		return errors.New("first message must be Register")
 	}
 	workerID := msg.GetRegister().WorkerId
-	conn := s.registry.Register(workerID, stream)
-	defer s.registry.UnRegister(workerID)
+	conn, replaced := s.registry.RegisterOrReplace(workerID, stream)
+	defer s.registry.UnRegisterIfCurrent(workerID, conn)
+	zap.L().Info("Worker 已注册", zap.String("worker_id", workerID), zap.Bool("replaced", replaced))
 
-	zap.L().Info("发送测试任务", zap.String("worker_id", workerID))
-	testTask := &api.SchedulerMessage{
-		Type: &api.SchedulerMessage_Task{
-			Task: &api.Task{
-				InstanceId: "auto-test-001",
-				Command:    "echo 'Hello Worker! I am Scheduler.'",
-				Timeout:    10,
-			},
-		},
-	}
-	conn.SendCh <- testTask
+	// sendLoop 独占 stream.Send：gRPC 不允许并发 Send，所有下发都经由 SendCh 串行化。
+	// 退出时关闭 SendCh 让 sendLoop 收尾，避免 Worker 掉线后 goroutine 悬挂。
+	sendDone := make(chan struct{})
+	defer close(conn.SendCh)
+	defer func() { <-sendDone }()
 
 	go func() {
+		defer close(sendDone)
 		for msg := range conn.SendCh {
 			if err := stream.Send(msg); err != nil {
 				zap.L().Error("发送消息失败", zap.String("worker_id", workerID), zap.Error(err))
@@ -73,45 +77,77 @@ func (s *Server) Connect(stream api.SchedulerService_ConnectServer) error {
 		msg, err = stream.Recv()
 		if err != nil {
 			zap.L().Info("Worker 断开连接", zap.String("worker_id", workerID))
-			err = s.jobInstanceRepo.FailRunningTasksByWorker(workerID)
-			zap.L().Info("已清理 Worker 残留任务", zap.String("worker_id", workerID))
+			s.cleanupWorkerTasks(workerID)
 			return err
 		}
-		if heartbeat := msg.GetHeartbeat(); heartbeat != nil {
-			zap.L().Debug("收到心跳", zap.String("worker_id", workerID))
-		} else if result := msg.GetTaskResult(); result != nil {
-			// 忽略握手测试消息
-			if result.InstanceId == "auto-test-001" {
-				zap.L().Debug("收到握手测试回复", zap.String("worker_id", workerID))
-				continue
-			}
-			zap.L().Info("收到任务结果", zap.String("worker_id", workerID), zap.String("instance_id", result.InstanceId))
+		conn.Touch()
+		s.handleMessage(workerID, msg)
+	}
+}
 
-			// 计算任务耗时
-			instance, _ := s.jobInstanceRepo.FindInstanceByInstanceID(result.InstanceId)
-			if instance != nil {
-				duration := time.Since(instance.CreatedAt)
-				metrics.JobDuration.Observe(duration.Seconds())
-			}
+func (s *Server) handleMessage(workerID string, msg *api.WorkerMessage) {
+	switch {
+	case msg.GetHeartbeat() != nil:
+		zap.L().Debug("收到心跳", zap.String("worker_id", workerID))
 
-			status := "success"
-			if result.Status != api.TaskStatus_TASK_STATUS_SUCCESS {
-				status = "failed"
-			}
+	case msg.GetTaskResult() != nil:
+		s.handleTaskResult(workerID, msg.GetTaskResult())
 
-			s.jobInstanceRepo.UpdateJobInstance(result.InstanceId, status, result.Output, result.Error)
+	default:
+		zap.L().Warn("收到未知类型的消息", zap.String("worker_id", workerID))
+	}
+}
 
-			if status == "success" {
-				metrics.JobSuccessTotal.Inc()
-			} else {
-				metrics.JobFailedTotal.Inc()
-				go s.RetryTask(result.InstanceId)
-			}
-		}
+func (s *Server) handleTaskResult(workerID string, result *api.TaskResult) {
+	zap.L().Info("收到任务结果",
+		zap.String("worker_id", workerID),
+		zap.String("instance_id", result.InstanceId))
+
+	// 计算任务耗时
+	instance, _ := s.jobInstanceRepo.FindInstanceByInstanceID(result.InstanceId)
+	if instance != nil {
+		duration := time.Since(instance.CreatedAt)
+		metrics.JobDuration.Observe(duration.Seconds())
+	}
+
+	status := "success"
+	if result.Status != api.TaskStatus_TASK_STATUS_SUCCESS {
+		status = "failed"
+	}
+
+	s.jobInstanceRepo.UpdateJobInstance(result.InstanceId, status, result.Output, result.Error)
+
+	if status == "success" {
+		metrics.JobSuccessTotal.Inc()
+	} else {
+		metrics.JobFailedTotal.Inc()
+		go s.RetryTask(result.InstanceId)
+	}
+}
+
+// cleanupWorkerTasks 处理 Worker 断开：标记残留任务并登记重试。
+// 只标记失败而不重试，会让"失败自动重试"这条链路在掉线场景下整条失效。
+func (s *Server) cleanupWorkerTasks(workerID string) {
+	instances, err := s.jobInstanceRepo.FailRunningTasksByWorker(workerID)
+	if err != nil {
+		zap.L().Error("清理 Worker 残留任务失败", zap.String("worker_id", workerID), zap.Error(err))
+		return
+	}
+	if len(instances) == 0 {
+		return
+	}
+	zap.L().Warn("已清理 Worker 残留任务",
+		zap.String("worker_id", workerID),
+		zap.Int("count", len(instances)))
+
+	for _, id := range instances {
+		go s.RetryTask(id)
 	}
 }
 
 func (s *Server) Start() error {
+	s.registry.StartHeartbeatWatch(heartbeatInterval, heartbeatTimeout)
+
 	cronScheduler := NewCronScheduler(s.jobRepo, s.jobInstanceRepo, s.registry, s.Router)
 
 	grpcServer := grpc.NewServer()
