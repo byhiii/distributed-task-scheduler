@@ -353,10 +353,10 @@ make build-race && bash bench/race_e2e.sh
 
 | 指标 | 数值 |
 |------|------|
-| p50 | 82.07 ms |
-| p90 | 133.95 ms |
-| p99 | 164.35 ms |
-| min / max | 24.46 / 172.02 ms |
+| p50 | 70.83 ms |
+| p90 | 122.17 ms |
+| p99 | 151.29 ms |
+| min / max | 24.07 / 159.14 ms |
 
 延迟口径为「建立实例 → 选取 Worker → gRPC 下发 → Worker 开始执行」。
 完整数据与复现方式见 [`docs/BENCHMARK.md`](docs/BENCHMARK.md)。
