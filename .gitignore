@@ -17,3 +17,6 @@ configs/config.worker.local.json
 # 运行期产物
 logs/
 *.log
+
+# 个人面试准备文档，不纳入版本控制
+docs/面试学习指南.md
