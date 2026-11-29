@@ -65,6 +65,7 @@ func SetupRouter(
 			{
 				runs.POST("", agentHandler.Create)
 				runs.GET("/:id", agentHandler.Get)
+				runs.GET("/:id/report", agentHandler.GetReport)
 				runs.POST("/:id/resume", agentHandler.Resume)
 			}
 		}

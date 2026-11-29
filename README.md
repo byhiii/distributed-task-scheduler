@@ -1,6 +1,6 @@
 # 分布式任务调度平台 / Agent Runtime
 
-基于 gRPC 双向流的分布式定时任务调度系统，并在其上构建了**面向生产可靠性的 Agent Runtime**：基于 OpenAI 兼容协议实现 Agent Loop、Function Calling、决策落库与断点续跑。调度中心（Scheduler）与执行器（Worker）之间通过长连接通信，支持任务下发、结果上报、心跳保活、超时终止与失败重试。
+基于 gRPC 双向流的分布式定时任务调度系统，并在其上构建了**聚焦可靠性工程的 Agent Runtime**（研究崩溃恢复与状态一致性，非生产就绪 demo）：基于 OpenAI 兼容协议实现 Agent Loop、Function Calling、决策落库与断点续跑。调度中心（Scheduler）与执行器（Worker）之间通过长连接通信，支持任务下发、结果上报、心跳保活、超时终止与失败重试。
 
 > **本文档只描述已实现并经过验证的行为。** 未实现的能力统一列在「已知限制」与「后续计划」中，
 > 不做超出实现的宣称。测试与压测数据均附有复现命令，详见 [`docs/BENCHMARK.md`](docs/BENCHMARK.md)。
@@ -505,6 +505,7 @@ Worker 端已用 `context.WithTimeout` 实现了进程级超时，正常情况�
 |------|------|------|
 | POST | `/api/v1/runs` | 提交诊断目标 `{"goal":"..."}`，异步执行 |
 | GET | `/api/v1/runs/:id` | 查询 run 状态与 step 明细 |
+| GET | `/api/v1/runs/:id/report` | 查询该 run 落库的诊断报告（`agent_reports`） |
 | POST | `/api/v1/runs/:id/resume` | 手动触发断点续跑 |
 | POST | `/mcp` | MCP 兼容端点（JSON-RPC 2.0：`initialize` / `tools/list` / `tools/call`） |
 
@@ -591,25 +592,22 @@ fakeStore 的单元测试覆盖不到 SQL 列名错误，所以补了真实数�
 
 这些是当前实现的真实约束：
 
-1. **单 Worker 上任务串行执行**：Worker 的 `receiveLoop`（`internal/worker/client.go` 的
-   `case *api.SchedulerMessage_Task: c.runTask(...)`）**同步调用** `runTask`，
-   任务执行期间接收循环被占住，不回到 `stream.Recv()`，同一个 switch 里的
-   `case *api.SchedulerMessage_TaskCancel: c.cancelTask(...)` 分支根本轮不到——
-   因此执行中的**取消指令会排在接收队列里读不到**，只有尚未开始执行的任务能被取消。
-   `TaskCancel` 消息与 `cancelTask()` 这套机制是齐的，但主路径走不到执行中的任务——
-   这是**已知限制，不是已实现能力**（`syscall.Kill(-pid, SIGKILL)` 属于超时链路，
-   在 `cmd.Cancel` 里触发，与 TaskCancel 无关）。
-   执行维度的并发能力目前依赖多 Worker 水平扩展。
-   原因是 gRPC 的 `stream.Send` 不支持并发调用，而心跳 goroutine 已在持续发送；
-   要做到真正的并发执行需把 Worker 改成**接收 / 执行 / 发送三段式**（单一发送方 goroutine + 队列）。
+1. **超时终止与取消指令是两条独立链路**，不要混为一谈：
 
-   注意**超时终止与取消指令是两条独立链路**，不要混为一谈：超时由 Worker 本地
-   `internal/worker/executor_unix.go` 的 `context.WithTimeout(Task.timeout)` 计时，
-   到点由 `exec.CommandContext` 的 `cmd.Cancel` 直接 `syscall.Kill(-pid, SIGKILL)` 杀整个进程组，
-   **不经过调度侧的 TaskCancel 消息**。所以"取消指令执行中读不到"不影响超时兜底。
-   而 API `POST /job-instances/:id/cancel` 走的是另一条路：
-   Scheduler 发 `TaskCancel` 并把 DB 置 `canceled`（终态 CAS 会拒掉后续结果上报），
-   但执行中的任务读不到消息，**进程会继续跑到结束**——只有尚未开始的实例能被真正终止。
+   - **超时终止**：Worker 本地 `internal/worker/executor_unix.go` 的
+     `context.WithTimeout(Task.timeout)` 计时，到点由 `exec.CommandContext` 的
+     `cmd.Cancel` 直接 `syscall.Kill(-pid, SIGKILL)` 杀整个进程组（Setpgid 建独立进程组），
+     **不经过调度侧的 TaskCancel 消息**。
+   - **API 取消**：`POST /job-instances/:id/cancel` → Scheduler 发 `TaskCancel`
+     并把 DB 置 `canceled`（终态 CAS 会拒掉后续结果上报）；Worker 收到后调用
+     `cancelTask()` 触发该任务 context 取消，由 `CommandContext` 终止进程组。
+
+   两者最终都汇聚到 `CommandContext` 的 context 取消，但触发源不同：
+   一个是 Worker 本地定时器，一个是 Scheduler 下发的消息。
+   当前实现里 Worker 采用**接收 / 执行 / 发送三段式**（`internal/worker/client.go`）：
+   接收循环只读、`runTask` 在独立 goroutine 执行、所有 `stream.Send` 经 `sendCh`
+   由单一 `sendLoop` 串行发出——因此执行中的任务也能及时收到取消指令，
+   且避免了 gRPC 同一 stream 跨 goroutine 并发 Send 的帧交错风险。
 2. **调度中心是单点**：多实例部署时靠 Redis 锁避免重复调度，但没有选主机制。
 3. **路由策略为随机**：未实现一致性哈希或基于负载的加权选择。
 4. **cron 精度为分钟级**：仅支持标准 5 段式表达式，不支持秒级触发。
@@ -626,14 +624,14 @@ fakeStore 的单元测试覆盖不到 SQL 列名错误，所以补了真实数�
 1. **fencing token 未启用**：当前 epoch 由控制面授予但仅用于观测，未在所有写入路径做 CAS 校验。多 Worker 并发接管同一 run 时需补 fencing：租约带单调递增 epoch，所有 step / 终态写入校验 `epoch == current_epoch`，旧持有者的写入直接拒绝。单机演示下不存在该窗口。
 2. **RAG 规模有限**：当前是 34 条故障案例的内存暴力扫描，适合演示规模。生产检索需换向量数据库（如 Milvus）并做召回率评测；换 embedding 模型必须全量重建索引（维度校验通过也不代表语义空间一致）。
 3. **外部副作用的 pending 状态机未实现**：工具层用 `args_hash` 缓存保证"成功即幂等"，但外部调用发出后崩溃、结果未落库的窗口无法 100% 覆盖。生产需加 `pending` 占位状态，恢复时按业务选择人工介入或保守重放。
-4. **三段式 Worker 未落地**：Agent Loop 目前内联在 scheduler 进程执行（单进程互斥防重复），未改造 Worker 的收包循环。因此取消指令对正在执行的 Agent 不生效，gRPC 流的并发 Send 隐患仍在。 Worker 侧需拆成接收 / 执行 / 发送三个 goroutine。
+4. **Agent Loop 内联在 scheduler**：Agent 执行未下放到 Worker，单进程互斥防重复，取消 Agent 运行需依赖 run 级控制而非任务级 TaskCancel。Worker 侧的接收 / 执行 / 发送三段式已落地（解决 gRPC 并发 Send 与执行中取消），但 Agent Loop 本身仍是独立执行路径。
 5. **评测集规模与指标**：40 条 Agent 回归 + 98 条 RAG 评测（域内 68 / 域外 30）；RAG 多维指标已入库可复现，但查询由知识派生属自生成、域外拒绝率仅 36.7%、阈值未标定，未做 token 成本与大样本标注。
 
 ## 后续计划
 
 - [ ] 任务分片：单任务拆分为 N 片并行下发并聚合结果
 - [ ] 调度中心选主（etcd / Raft），消除单点
-- [ ] Worker 执行并发化：单一发送方 goroutine + 发送队列
+- [x] Worker 执行并发化：三段式（接收/执行/发送分离 + 单一 sendLoop）已落地
 - [ ] 路由策略升级：一致性哈希或基于负载的加权选择
 - [ ] 任务依赖 DAG 编排
 - [ ] 实时日志回传
@@ -643,6 +641,6 @@ fakeStore 的单元测试覆盖不到 SQL 列名错误，所以补了真实数�
 - [x] Agent：RAG 检索（已实现，索引与查询同模型）
 - [x] Agent：MCP 兼容工具层（已实现 tools/list + tools/call）
 - [ ] Agent：外部副作用 pending 状态机
-- [ ] Agent：三段式 Worker，支持执行中取消
+- [x] Agent：三段式 Worker，支持执行中取消（已落地）
 - [x] Agent：40 条 badcase 评测集 + RAG 多维指标实测
 - [ ] Agent：token 成本量化报告与 recall@5 标注

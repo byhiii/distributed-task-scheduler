@@ -153,6 +153,15 @@ func (s *Store) UpdateResumeFrom(runID uint64, from int) error {
 }
 
 // ListSteps 返回 run 的全部 step 行（按 step_index、call_id 排序）。
+// GetReport 返回该 run 落库的诊断报告（可能多条，按时间倒序）。
+func (s *Store) GetReport(runID uint64) ([]AgentReport, error) {
+	var reports []AgentReport
+	if err := s.db.Where("run_id = ?", runID).Order("id DESC").Find(&reports).Error; err != nil {
+		return nil, err
+	}
+	return reports, nil
+}
+
 func (s *Store) ListSteps(runID uint64) ([]Step, error) {
 	var steps []Step
 	err := s.db.Where("run_id = ?", runID).

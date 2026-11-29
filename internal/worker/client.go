@@ -156,16 +156,38 @@ func (c *Client) runOnce(ctx context.Context) error {
 	c.setConnected(true)
 	defer c.setConnected(false)
 
-	// 独立 goroutine 发送心跳。stream.Send 不允许并发调用，收包循环只读不写，
-	// 因此心跳是唯一的发送方，无需额外加锁。
+	// 三段式：单一发送方 goroutine + 发送队列。
+	// gRPC 规定同一 stream 的 SendMsg 不能跨 goroutine 并发调用；心跳 goroutine
+	// 与任务结果上报（原在收包循环里）曾各自 Send，存在帧交错风险。
+	// 现在所有发送统一投递 sendCh，由 sendLoop 单一 goroutine 执行 Send。
+	sendCh := make(chan *api.WorkerMessage, 64)
+	sendCtx, stopSend := context.WithCancel(ctx)
+	defer stopSend()
+	go c.sendLoop(sendCtx, stream, sendCh)
+
 	hbCtx, stopHeartbeat := context.WithCancel(ctx)
 	defer stopHeartbeat()
-	go c.sendHeartbeat(hbCtx, stream)
+	go c.sendHeartbeat(hbCtx, sendCh)
 
-	return c.receiveLoop(stream)
+	return c.receiveLoop(stream, sendCh)
 }
 
-func (c *Client) sendHeartbeat(ctx context.Context, stream api.SchedulerService_ConnectClient) {
+// sendLoop 是 stream 的唯一发送方，串行执行所有 SendMsg。
+func (c *Client) sendLoop(ctx context.Context, stream api.SchedulerService_ConnectClient, sendCh <-chan *api.WorkerMessage) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case msg := <-sendCh:
+			if err := stream.Send(msg); err != nil {
+				zap.L().Error("发送消息失败，连接即将重连", zap.Error(err))
+				return
+			}
+		}
+	}
+}
+
+func (c *Client) sendHeartbeat(ctx context.Context, sendCh chan<- *api.WorkerMessage) {
 	ticker := time.NewTicker(c.cfg.HeartbeatEvery)
 	defer ticker.Stop()
 
@@ -182,15 +204,16 @@ func (c *Client) sendHeartbeat(ctx context.Context, stream api.SchedulerService_
 					},
 				},
 			}
-			if err := stream.Send(msg); err != nil {
-				zap.L().Error("发送心跳失败，连接即将重连", zap.Error(err))
+			select {
+			case sendCh <- msg:
+			case <-ctx.Done():
 				return
 			}
 		}
 	}
 }
 
-func (c *Client) receiveLoop(stream api.SchedulerService_ConnectClient) error {
+func (c *Client) receiveLoop(stream api.SchedulerService_ConnectClient, sendCh chan<- *api.WorkerMessage) error {
 	for {
 		msg, err := stream.Recv()
 		if err != nil {
@@ -199,7 +222,8 @@ func (c *Client) receiveLoop(stream api.SchedulerService_ConnectClient) error {
 
 		switch v := msg.Type.(type) {
 		case *api.SchedulerMessage_Task:
-			c.runTask(stream, v.Task)
+			// 执行拆到独立 goroutine：receiveLoop 保持接收，取消指令得以及时处理。
+			go c.runTask(v.Task, sendCh)
 
 		case *api.SchedulerMessage_TaskCancel:
 			c.cancelTask(v.TaskCancel.InstanceId)
@@ -214,16 +238,9 @@ func (c *Client) receiveLoop(stream api.SchedulerService_ConnectClient) error {
 }
 
 // runTask 执行任务并回报结果。
-//
-// 这里刻意保持同步执行：gRPC 的 stream.Send 不支持并发调用，而心跳 goroutine
-// 已经在持续 Send，若再把执行放到独立 goroutine 并直接回报结果，就会与心跳
-// 竞争同一个 stream，导致数据交错甚至 panic。要支持真正的并发执行，需要引入
-// 单一的发送方 goroutine + 发送队列，属于后续独立改造。
-//
-// 同步执行的已知限制：一个长任务执行期间该 Worker 无法接收新任务，
-// 也无法响应取消指令 —— 因此取消只对尚未开始执行的任务有效。
-// 执行维度上的并发能力依赖多 Worker 水平扩展来提供。
-func (c *Client) runTask(stream api.SchedulerService_ConnectClient, task *api.Task) {
+// 由 receiveLoop 在独立 goroutine 中调用；结果通过 sendCh 投递给唯一发送方，
+// 不直接调用 stream.Send。这样执行期间 receiveLoop 仍可接收取消指令。
+func (c *Client) runTask(task *api.Task, sendCh chan<- *api.WorkerMessage) {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	c.mu.Lock()
@@ -256,7 +273,7 @@ func (c *Client) runTask(stream api.SchedulerService_ConnectClient, task *api.Ta
 
 	// 上报失败只记录日志：连接已断时 Scheduler 会由超时兜底判定，
 	// 重连后不会补发结果，因此这里不做重试以免产生重复上报。
-	if err := c.reportResult(stream, task.InstanceId, status, output, errMsg); err != nil {
+	if err := c.reportResult(task.InstanceId, status, output, errMsg, sendCh); err != nil {
 		zap.L().Error("上报任务结果失败",
 			zap.String("instance_id", task.InstanceId), zap.Error(err))
 	}
@@ -276,8 +293,9 @@ func (c *Client) cancelTask(instanceID string) {
 	zap.L().Info("已发送取消信号", zap.String("instance_id", instanceID))
 }
 
-func (c *Client) reportResult(stream api.SchedulerService_ConnectClient, instanceID string, status api.TaskStatus, output, errMsg string) error {
-	return stream.Send(&api.WorkerMessage{
+func (c *Client) reportResult(instanceID string, status api.TaskStatus, output, errMsg string, sendCh chan<- *api.WorkerMessage) error {
+	select {
+	case sendCh <- &api.WorkerMessage{
 		Type: &api.WorkerMessage_TaskResult{
 			TaskResult: &api.TaskResult{
 				InstanceId: instanceID,
@@ -286,7 +304,11 @@ func (c *Client) reportResult(stream api.SchedulerService_ConnectClient, instanc
 				Error:      errMsg,
 			},
 		},
-	})
+	}:
+		return nil
+	case <-time.After(5 * time.Second):
+		return fmt.Errorf("发送队列已满，结果上报超时")
+	}
 }
 
 // IDPrefix 供 main 组装 worker_id 时复用

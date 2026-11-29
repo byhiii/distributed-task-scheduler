@@ -75,6 +75,21 @@ func (h *Handler) Get(c *gin.Context) {
 	c.JSON(http.StatusOK, handler.Success(map[string]any{"run": run, "steps": steps}))
 }
 
+// GetReport 返回该 run 落库的诊断报告，让 generate_diagnosis_report 的产物可查。
+func (h *Handler) GetReport(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, handler.Error(400, "无效的 run ID"))
+		return
+	}
+	reports, err := h.store.GetReport(id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, handler.Error(500, err.Error()))
+		return
+	}
+	c.JSON(http.StatusOK, handler.Success(map[string]any{"run_id": id, "reports": reports}))
+}
+
 // Resume 手动触发断点续跑（演示 kill -9 后重启的场景）。
 func (h *Handler) Resume(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
