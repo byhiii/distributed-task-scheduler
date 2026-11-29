@@ -55,6 +55,12 @@ type JobScheduler struct {
 	// deadlines 记录已下发任务的超时时刻，供超时巡检使用
 	deadlines map[string]time.Time
 
+	// instanceLocks 把 job 级分布式锁的释放函数关联到 instance。
+	// 锁必须在实例终态落库后释放，而不是在下发后立即释放——否则同一 job
+	// 的下一个 cron 周期会在任务仍执行时拿到锁并创建并发实例。
+	// 由 finishInstance 统一释放，与三条终态路径（上报/超时/取消）共用。
+	instanceLocks map[string]func()
+
 	// heartbeatInterval / timeoutScanInterval 由配置注入
 	heartbeatInterval   time.Duration
 	timeoutScanInterval time.Duration
@@ -85,6 +91,7 @@ func NewJobScheduler(
 		router:              router,
 		entries:             make(map[uint]cron.EntryID),
 		deadlines:           make(map[string]time.Time),
+		instanceLocks:       make(map[string]func()),
 		heartbeatInterval:   heartbeatInterval,
 		timeoutScanInterval: timeoutScanInterval,
 		ready:               make(chan struct{}),
@@ -239,11 +246,19 @@ func (s *JobScheduler) executeJob(jobID uint) {
 
 	// 持锁覆盖"下发 → 任务终态落库"的完整区间。
 	//
-	// 原实现用 defer 在 executeJob 返回（即刚刚下发完）时就释放锁，
-	// 保护区间只有几毫秒，而任务实际执行可能持续数十秒，导致同一任务的
-	// 多个实例可以并发执行——"防止多 Scheduler 重复调度"的保证并不成立。
+	// 关键：不能在 executeJob 返回时 defer 释放——那时任务刚下发、远未执行完。
+	// 释放函数按 instanceID 登记，由 finishInstance 在终态真正落库后调用。
+	// 任务 Downstream 的终态有三条路径（结果上报 / 超时巡检 / 用户取消），
+	// 它们都收敛到 finishInstance，因此锁一定会在实例终结时释放。
 	releaseLock := s.startLockWatchdog(ctx, lockKey, lockValue)
-	defer releaseLock()
+	lockedReleased := false
+	defer func() {
+		// 兜底：实例还没创建、或没有可用 Worker 等早退路径，锁未被登记，
+		// 必须在这里释放，避免锁滞留到 TTL 到期。
+		if !lockedReleased {
+			releaseLock()
+		}
+	}()
 
 	metrics.JobTotal.Inc()
 
@@ -259,6 +274,13 @@ func (s *JobScheduler) executeJob(jobID uint) {
 		zap.L().Error("创建任务实例失败", zap.Error(err))
 		return
 	}
+
+	// 实例已创建 → 锁的生命周期交给 finishInstance。
+	// defer 里的 lockedReleased 置 true，早退兜底不再重复释放。
+	s.mu.Lock()
+	s.instanceLocks[instanceID] = releaseLock
+	s.mu.Unlock()
+	lockedReleased = true
 
 	workerConns := s.registry.GetAll()
 	workerConn := s.router.Route(workerConns)
@@ -373,6 +395,19 @@ func (s *JobScheduler) finishInstance(instanceID, status, errMsg string) (bool, 
 	updated, err := s.jobInstanceRepo.FinishJobInstance(instanceID, status, errMsg)
 	if err != nil || !updated {
 		return false, err
+	}
+
+	// 终态已落库，此时才释放该实例持有的 job 级分布式锁。
+	// 释放函数幂等（先停看门狗再删锁），可由任意一条终态路径调用。
+	s.mu.Lock()
+	release, ok := s.instanceLocks[instanceID]
+	if ok {
+		delete(s.instanceLocks, instanceID)
+	}
+	s.mu.Unlock()
+	if ok {
+		release()
+		zap.L().Debug("实例终态落库后释放分布式锁", zap.String("instance_id", instanceID))
 	}
 
 	s.clearDeadline(instanceID)
