@@ -1,0 +1,130 @@
+{"id": "ragq-000", "query": "explain 分布式锁持锁区间过短", "gold_ids": ["fix-01-现象"], "source": "fix-01", "type": "in_domain", "split": "train"}
+{"id": "ragq-001", "query": "遇到 分布式锁持锁区间过短 该怎么处理？", "gold_ids": ["fix-01-根因"], "source": "fix-01", "type": "in_domain", "split": "train"}
+{"id": "ragq-002", "query": "诊断时发现 分布式锁持锁区间过短，可能是什么原因？", "gold_ids": ["fix-01-修复"], "source": "fix-01", "type": "in_domain", "split": "train"}
+{"id": "ragq-003", "query": "分布式锁持锁区间过短 这个问题怎么修？", "gold_ids": ["fix-01-验证"], "source": "fix-01", "type": "in_domain", "split": "train"}
+{"id": "ragq-004", "query": "explain 终态并发改写一致", "gold_ids": ["fix-02-现象"], "source": "fix-02", "type": "in_domain", "split": "train"}
+{"id": "ragq-005", "query": "遇到 终态并发改写一致 该怎么处理？", "gold_ids": ["fix-02-根因"], "source": "fix-02", "type": "in_domain", "split": "train"}
+{"id": "ragq-006", "query": "诊断时发现 终态并发改写一致，可能是什么原因？", "gold_ids": ["fix-02-修复"], "source": "fix-02", "type": "in_domain", "split": "train"}
+{"id": "ragq-007", "query": "终态并发改写一致 这个问题怎么修？", "gold_ids": ["fix-02-验证"], "source": "fix-02", "type": "in_domain", "split": "dev"}
+{"id": "ragq-008", "query": "explain echo 类瞬时任务卡 running", "gold_ids": ["fix-03"], "source": "fix-03", "type": "in_domain", "split": "dev"}
+{"id": "ragq-009", "query": "遇到 echo 类瞬时任务卡 running 该怎么处理？", "gold_ids": ["fix-03-根因"], "source": "fix-03", "type": "in_domain", "split": "test"}
+{"id": "ragq-010", "query": "诊断时发现 echo 类瞬时任务卡 running，可能是什么原因？", "gold_ids": ["fix-03-修复"], "source": "fix-03", "type": "in_domain", "split": "train"}
+{"id": "ragq-011", "query": "echo 类瞬时任务卡 running 这个问题怎么修？", "gold_ids": ["fix-03-验证"], "source": "fix-03", "type": "in_domain", "split": "train"}
+{"id": "ragq-012", "query": "explain fork 后代进程残留孤儿", "gold_ids": ["fix-04-现象"], "source": "fix-04", "type": "in_domain", "split": "train"}
+{"id": "ragq-013", "query": "遇到 fork 后代进程残留孤儿 该怎么处理？", "gold_ids": ["fix-04-根因"], "source": "fix-04", "type": "in_domain", "split": "train"}
+{"id": "ragq-014", "query": "诊断时发现 fork 后代进程残留孤儿，可能是什么原因？", "gold_ids": ["fix-04-修复"], "source": "fix-04", "type": "in_domain", "split": "train"}
+{"id": "ragq-015", "query": "fork 后代进程残留孤儿 这个问题怎么修？", "gold_ids": ["fix-04-验证"], "source": "fix-04", "type": "in_domain", "split": "train"}
+{"id": "ragq-016", "query": "explain Worker 断连无法恢复", "gold_ids": ["fix-05-现象"], "source": "fix-05", "type": "in_domain", "split": "train"}
+{"id": "ragq-017", "query": "遇到 Worker 断连无法恢复 该怎么处理？", "gold_ids": ["fix-05-根因"], "source": "fix-05", "type": "in_domain", "split": "dev"}
+{"id": "ragq-018", "query": "诊断时发现 Worker 断连无法恢复，可能是什么原因？", "gold_ids": ["fix-05-修复"], "source": "fix-05", "type": "in_domain", "split": "dev"}
+{"id": "ragq-019", "query": "Worker 断连无法恢复 这个问题怎么修？", "gold_ids": ["fix-05-验证"], "source": "fix-05", "type": "in_domain", "split": "test"}
+{"id": "ragq-020", "query": "explain 指标对不上账", "gold_ids": ["fix-06-现象"], "source": "fix-06", "type": "in_domain", "split": "train"}
+{"id": "ragq-021", "query": "遇到 指标对不上账 该怎么处理？", "gold_ids": ["fix-06-根因"], "source": "fix-06", "type": "in_domain", "split": "train"}
+{"id": "ragq-022", "query": "诊断时发现 指标对不上账，可能是什么原因？", "gold_ids": ["fix-06-修复"], "source": "fix-06", "type": "in_domain", "split": "train"}
+{"id": "ragq-023", "query": "指标对不上账 这个问题怎么修？", "gold_ids": ["fix-06-验证"], "source": "fix-06", "type": "in_domain", "split": "train"}
+{"id": "ragq-024", "query": "explain 删除任务后孤儿实例", "gold_ids": ["fix-07-现象"], "source": "fix-07", "type": "in_domain", "split": "train"}
+{"id": "ragq-025", "query": "遇到 删除任务后孤儿实例 该怎么处理？", "gold_ids": ["fix-07-根因"], "source": "fix-07", "type": "in_domain", "split": "train"}
+{"id": "ragq-026", "query": "诊断时发现 删除任务后孤儿实例，可能是什么原因？", "gold_ids": ["fix-07-修复"], "source": "fix-07", "type": "in_domain", "split": "train"}
+{"id": "ragq-027", "query": "删除任务后孤儿实例 这个问题怎么修？", "gold_ids": ["fix-07-验证"], "source": "fix-07", "type": "in_domain", "split": "dev"}
+{"id": "ragq-028", "query": "explain Agent 终态列名写错", "gold_ids": ["fix-08-现象"], "source": "fix-08", "type": "in_domain", "split": "dev"}
+{"id": "ragq-029", "query": "遇到 Agent 终态列名写错 该怎么处理？", "gold_ids": ["fix-08-根因"], "source": "fix-08", "type": "in_domain", "split": "test"}
+{"id": "ragq-030", "query": "诊断时发现 Agent 终态列名写错，可能是什么原因？", "gold_ids": ["fix-08-修复"], "source": "fix-08", "type": "in_domain", "split": "train"}
+{"id": "ragq-031", "query": "Agent 终态列名写错 这个问题怎么修？", "gold_ids": ["fix-08-验证"], "source": "fix-08", "type": "in_domain", "split": "train"}
+{"id": "ragq-032", "query": "explain Agent 异步任务 context 取消", "gold_ids": ["fix-09-现象"], "source": "fix-09", "type": "in_domain", "split": "train"}
+{"id": "ragq-033", "query": "遇到 Agent 异步任务 context 取消 该怎么处理？", "gold_ids": ["fix-09-根因"], "source": "fix-09", "type": "in_domain", "split": "train"}
+{"id": "ragq-034", "query": "诊断时发现 Agent 异步任务 context 取消，可能是什么原因？", "gold_ids": ["fix-09-修复"], "source": "fix-09", "type": "in_domain", "split": "train"}
+{"id": "ragq-035", "query": "Agent 异步任务 context 取消 这个问题怎么修？", "gold_ids": ["fix-09-验证"], "source": "fix-09", "type": "in_domain", "split": "train"}
+{"id": "ragq-036", "query": "explain Agent mock 只走浅路径", "gold_ids": ["fix-10-现象"], "source": "fix-10", "type": "in_domain", "split": "train"}
+{"id": "ragq-037", "query": "遇到 Agent mock 只走浅路径 该怎么处理？", "gold_ids": ["fix-10-根因"], "source": "fix-10", "type": "in_domain", "split": "dev"}
+{"id": "ragq-038", "query": "诊断时发现 Agent mock 只走浅路径，可能是什么原因？", "gold_ids": ["fix-10-修复"], "source": "fix-10", "type": "in_domain", "split": "dev"}
+{"id": "ragq-039", "query": "Agent mock 只走浅路径 这个问题怎么修？", "gold_ids": ["fix-10-验证"], "source": "fix-10", "type": "in_domain", "split": "test"}
+{"id": "ragq-040", "query": "explain UTF-8 字节截断导致中文写入失败", "gold_ids": ["fix-11-现象"], "source": "fix-11", "type": "in_domain", "split": "train"}
+{"id": "ragq-041", "query": "遇到 UTF-8 字节截断导致中文写入失败 该怎么处理？", "gold_ids": ["fix-11-根因"], "source": "fix-11", "type": "in_domain", "split": "train"}
+{"id": "ragq-042", "query": "诊断时发现 UTF-8 字节截断导致中文写入失败，可能是什么原因？", "gold_ids": ["fix-11-修复"], "source": "fix-11", "type": "in_domain", "split": "train"}
+{"id": "ragq-043", "query": "UTF-8 字节截断导致中文写入失败 这个问题怎么修？", "gold_ids": ["fix-11-验证"], "source": "fix-11", "type": "in_domain", "split": "train"}
+{"id": "ragq-044", "query": "explain 看门狗自查释放锁时自死锁", "gold_ids": ["fix-13-现象"], "source": "fix-13", "type": "in_domain", "split": "train"}
+{"id": "ragq-045", "query": "遇到 看门狗自查释放锁时自死锁 该怎么处理？", "gold_ids": ["fix-13-根因"], "source": "fix-13", "type": "in_domain", "split": "train"}
+{"id": "ragq-046", "query": "诊断时发现 看门狗自查释放锁时自死锁，可能是什么原因？", "gold_ids": ["fix-13-修复"], "source": "fix-13", "type": "in_domain", "split": "train"}
+{"id": "ragq-047", "query": "看门狗自查释放锁时自死锁 这个问题怎么修？", "gold_ids": ["fix-13-验证"], "source": "fix-13", "type": "in_domain", "split": "dev"}
+{"id": "ragq-048", "query": "explain 重试实例 ID 累加超出列长", "gold_ids": ["fix-14-现象"], "source": "fix-14", "type": "in_domain", "split": "dev"}
+{"id": "ragq-049", "query": "遇到 重试实例 ID 累加超出列长 该怎么处理？", "gold_ids": ["fix-14-根因"], "source": "fix-14", "type": "in_domain", "split": "test"}
+{"id": "ragq-050", "query": "诊断时发现 重试实例 ID 累加超出列长，可能是什么原因？", "gold_ids": ["fix-14-修复"], "source": "fix-14", "type": "in_domain", "split": "train"}
+{"id": "ragq-051", "query": "重试实例 ID 累加超出列长 这个问题怎么修？", "gold_ids": ["fix-14-验证"], "source": "fix-14", "type": "in_domain", "split": "train"}
+{"id": "ragq-052", "query": "explain 重试路径状态流转顺序颠倒", "gold_ids": ["fix-15-现象"], "source": "fix-15", "type": "in_domain", "split": "train"}
+{"id": "ragq-053", "query": "遇到 重试路径状态流转顺序颠倒 该怎么处理？", "gold_ids": ["fix-15-根因"], "source": "fix-15", "type": "in_domain", "split": "train"}
+{"id": "ragq-054", "query": "诊断时发现 重试路径状态流转顺序颠倒，可能是什么原因？", "gold_ids": ["fix-15-修复"], "source": "fix-15", "type": "in_domain", "split": "train"}
+{"id": "ragq-055", "query": "重试路径状态流转顺序颠倒 这个问题怎么修？", "gold_ids": ["fix-15-验证"], "source": "fix-15", "type": "in_domain", "split": "train"}
+{"id": "ragq-056", "query": "explain 实例终态后分布式锁泄漏", "gold_ids": ["fix-16-现象"], "source": "fix-16", "type": "in_domain", "split": "train"}
+{"id": "ragq-057", "query": "遇到 实例终态后分布式锁泄漏 该怎么处理？", "gold_ids": ["fix-16-根因"], "source": "fix-16", "type": "in_domain", "split": "dev"}
+{"id": "ragq-058", "query": "诊断时发现 实例终态后分布式锁泄漏，可能是什么原因？", "gold_ids": ["fix-16-修复"], "source": "fix-16", "type": "in_domain", "split": "dev"}
+{"id": "ragq-059", "query": "实例终态后分布式锁泄漏 这个问题怎么修？", "gold_ids": ["fix-16-验证"], "source": "fix-16", "type": "in_domain", "split": "test"}
+{"id": "ragq-060", "query": "explain instanceID 跨 goroutine 数据竞争", "gold_ids": ["fix-17-现象"], "source": "fix-17", "type": "in_domain", "split": "train"}
+{"id": "ragq-061", "query": "遇到 instanceID 跨 goroutine 数据竞争 该怎么处理？", "gold_ids": ["fix-17-根因"], "source": "fix-17", "type": "in_domain", "split": "train"}
+{"id": "ragq-062", "query": "诊断时发现 instanceID 跨 goroutine 数据竞争，可能是什么原因？", "gold_ids": ["fix-17-修复"], "source": "fix-17", "type": "in_domain", "split": "train"}
+{"id": "ragq-063", "query": "instanceID 跨 goroutine 数据竞争 这个问题怎么修？", "gold_ids": ["fix-17-验证"], "source": "fix-17", "type": "in_domain", "split": "train"}
+{"id": "ragq-064", "query": "explain 取消计数器缺失导致指标不变式失效", "gold_ids": ["fix-18-现象"], "source": "fix-18", "type": "in_domain", "split": "train"}
+{"id": "ragq-065", "query": "遇到 取消计数器缺失导致指标不变式失效 该怎么处理？", "gold_ids": ["fix-18-根因"], "source": "fix-18", "type": "in_domain", "split": "train"}
+{"id": "ragq-066", "query": "诊断时发现 取消计数器缺失导致指标不变式失效，可能是什么原因？", "gold_ids": ["fix-18-修复"], "source": "fix-18", "type": "in_domain", "split": "train"}
+{"id": "ragq-067", "query": "取消计数器缺失导致指标不变式失效 这个问题怎么修？", "gold_ids": ["fix-18-验证"], "source": "fix-18", "type": "in_domain", "split": "dev"}
+{"id": "ragq-068", "query": "explain 重试实例不计 JobTotal 破坏不变式", "gold_ids": ["fix-19-现象"], "source": "fix-19", "type": "in_domain", "split": "dev"}
+{"id": "ragq-069", "query": "遇到 重试实例不计 JobTotal 破坏不变式 该怎么处理？", "gold_ids": ["fix-19-根因"], "source": "fix-19", "type": "in_domain", "split": "test"}
+{"id": "ragq-070", "query": "诊断时发现 重试实例不计 JobTotal 破坏不变式，可能是什么原因？", "gold_ids": ["fix-19-修复"], "source": "fix-19", "type": "in_domain", "split": "train"}
+{"id": "ragq-071", "query": "重试实例不计 JobTotal 破坏不变式 这个问题怎么修？", "gold_ids": ["fix-19-验证"], "source": "fix-19", "type": "in_domain", "split": "train"}
+{"id": "ragq-072", "query": "explain 压测脚本进程拿不到 MySQL 密码", "gold_ids": ["fix-20-现象"], "source": "fix-20", "type": "in_domain", "split": "train"}
+{"id": "ragq-073", "query": "遇到 压测脚本进程拿不到 MySQL 密码 该怎么处理？", "gold_ids": ["fix-20-根因"], "source": "fix-20", "type": "in_domain", "split": "train"}
+{"id": "ragq-074", "query": "诊断时发现 压测脚本进程拿不到 MySQL 密码，可能是什么原因？", "gold_ids": ["fix-20-修复"], "source": "fix-20", "type": "in_domain", "split": "train"}
+{"id": "ragq-075", "query": "压测脚本进程拿不到 MySQL 密码 这个问题怎么修？", "gold_ids": ["fix-20-验证"], "source": "fix-20", "type": "in_domain", "split": "train"}
+{"id": "ragq-076", "query": "explain 压测重试ID与测试脚本路径问题", "gold_ids": ["fix-21-现象"], "source": "fix-21", "type": "in_domain", "split": "train"}
+{"id": "ragq-077", "query": "遇到 压测重试ID与测试脚本路径问题 该怎么处理？", "gold_ids": ["fix-21-根因"], "source": "fix-21", "type": "in_domain", "split": "dev"}
+{"id": "ragq-078", "query": "诊断时发现 压测重试ID与测试脚本路径问题，可能是什么原因？", "gold_ids": ["fix-21-修复"], "source": "fix-21", "type": "in_domain", "split": "dev"}
+{"id": "ragq-079", "query": "压测重试ID与测试脚本路径问题 这个问题怎么修？", "gold_ids": ["fix-21-验证"], "source": "fix-21", "type": "in_domain", "split": "test"}
+{"id": "ragq-080", "query": "explain 文档声称已修复但代码未改", "gold_ids": ["fix-22-现象"], "source": "fix-22", "type": "in_domain", "split": "train"}
+{"id": "ragq-081", "query": "遇到 文档声称已修复但代码未改 该怎么处理？", "gold_ids": ["fix-22-根因"], "source": "fix-22", "type": "in_domain", "split": "train"}
+{"id": "ragq-082", "query": "诊断时发现 文档声称已修复但代码未改，可能是什么原因？", "gold_ids": ["fix-22-修复"], "source": "fix-22", "type": "in_domain", "split": "train"}
+{"id": "ragq-083", "query": "文档声称已修复但代码未改 这个问题怎么修？", "gold_ids": ["fix-22-验证"], "source": "fix-22", "type": "in_domain", "split": "train"}
+{"id": "ragq-084", "query": "explain 评测集数量注释漂移", "gold_ids": ["fix-23-现象"], "source": "fix-23", "type": "in_domain", "split": "train"}
+{"id": "ragq-085", "query": "遇到 评测集数量注释漂移 该怎么处理？", "gold_ids": ["fix-23-根因"], "source": "fix-23", "type": "in_domain", "split": "train"}
+{"id": "ragq-086", "query": "诊断时发现 评测集数量注释漂移，可能是什么原因？", "gold_ids": ["fix-23-修复"], "source": "fix-23", "type": "in_domain", "split": "train"}
+{"id": "ragq-087", "query": "评测集数量注释漂移 这个问题怎么修？", "gold_ids": ["fix-23-验证"], "source": "fix-23", "type": "in_domain", "split": "dev"}
+{"id": "ragq-088", "query": "explain 单 Worker 串行执行", "gold_ids": ["constraint-01"], "source": "README已知限制", "type": "in_domain", "split": "dev"}
+{"id": "ragq-089", "query": "遇到 Scheduler 单点 该怎么处理？", "gold_ids": ["constraint-02"], "source": "README已知限制", "type": "in_domain", "split": "test"}
+{"id": "ragq-090", "query": "诊断时发现 路由策略为随机，可能是什么原因？", "gold_ids": ["constraint-03"], "source": "README已知限制", "type": "in_domain", "split": "train"}
+{"id": "ragq-091", "query": "cron 精度为分钟级 这个问题怎么修？", "gold_ids": ["constraint-04"], "source": "README已知限制", "type": "in_domain", "split": "train"}
+{"id": "ragq-092", "query": "explain 无任务依赖", "gold_ids": ["constraint-05"], "source": "README已知限制", "type": "in_domain", "split": "train"}
+{"id": "ragq-093", "query": "遇到 无认证与限流 该怎么处理？", "gold_ids": ["constraint-06"], "source": "README已知限制", "type": "in_domain", "split": "train"}
+{"id": "ragq-094", "query": "诊断时发现 实时日志未实现，可能是什么原因？", "gold_ids": ["constraint-07"], "source": "README已知限制", "type": "in_domain", "split": "train"}
+{"id": "ragq-095", "query": "fencing token 未启用 这个问题怎么修？", "gold_ids": ["constraint-08"], "source": "README已知限制", "type": "in_domain", "split": "train"}
+{"id": "ragq-096", "query": "explain RAG 规模有限", "gold_ids": ["constraint-09"], "source": "README已知限制", "type": "in_domain", "split": "train"}
+{"id": "ragq-097", "query": "遇到 外部副作用 pending 状态机未实现 该怎么处理？", "gold_ids": ["constraint-10"], "source": "README已知限制", "type": "in_domain", "split": "dev"}
+{"id": "ragq-098", "query": "诊断时发现 Agent Loop 内联 Scheduler，可能是什么原因？", "gold_ids": ["constraint-11"], "source": "README已知限制", "type": "in_domain", "split": "dev"}
+{"id": "ragq-099", "query": "评测集指标口径 这个问题怎么修？", "gold_ids": ["constraint-12"], "source": "README已知限制", "type": "in_domain", "split": "test"}
+{"id": "ood-000", "query": "Kubernetes HPA 如何配置扩缩容阈值", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-001", "query": "MySQL 8.0 的 redo log 和 binlog 区别", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-002", "query": "React useEffect 依赖数组怎么填", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-003", "query": "Python GIL 对多线程的影响", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-004", "query": "Redis Cluster 的分片规则是什么", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-005", "query": "Docker 多阶段构建如何减小镜像体积", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-006", "query": "TCP 三次握手和四次挥手过程", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-007", "query": "Nginx 反向代理配置 location 匹配顺序", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-008", "query": "JWT 和 Session 的区别", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-009", "query": "微服务熔断和降级的区别", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-010", "query": "Go 的 GC 三色标记法原理", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-011", "query": "gRPC 的 HTTP/2 多路复用机制", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-012", "query": "MySQL 索引最左前缀原则", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-013", "query": "Redis 缓存穿透和布隆过滤器", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-014", "query": "RabbitMQ 死信队列怎么配置", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-015", "query": "Prometheus histogram 和 summary 区别", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-016", "query": "Linux 如何查看端口占用", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-017", "query": "Git rebase 和 merge 的区别", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-018", "query": "CSS Flexbox 主轴和交叉轴", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-019", "query": "机器学习过拟合怎么处理", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-020", "query": "Transformer 的注意力机制", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-021", "query": "PostgreSQL 的 MVCC 实现", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-022", "query": "Kafka 消费者组 rebalance", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-023", "query": "Elasticsearch 倒排索引原理", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-024", "query": "区块链共识机制 PoW 和 PoS", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-025", "query": "前端跨域 CORS 怎么配置", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-026", "query": "Android Activity 生命周期", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-027", "query": "iOS ARC 内存管理", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-028", "query": "编译器优化常量折叠", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}
+{"id": "ood-029", "query": "操作系统页面置换算法 LRU", "gold_ids": [], "source": "out_of_domain", "type": "ood", "split": "test"}

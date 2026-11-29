@@ -180,6 +180,28 @@ type oaiEmbeddingResponse struct {
 
 // Embed 调用 /embeddings。
 func (p *OpenAIProvider) Embed(ctx context.Context, texts []string) ([][]float32, error) {
+	// 分批：多数 OpenAI 兼容端点限制单次 embedding 的 input 数量（千问平台为 20）。
+	// 知识库扩到 100 条后单次请求会 HTTP 400，必须分批再按序拼装。
+	const embedBatchSize = 20
+	if len(texts) == 0 {
+		return nil, nil
+	}
+	result := make([][]float32, len(texts))
+	for start := 0; start < len(texts); start += embedBatchSize {
+		end := start + embedBatchSize
+		if end > len(texts) {
+			end = len(texts)
+		}
+		batch, err := p.embedBatch(ctx, texts[start:end])
+		if err != nil {
+			return nil, err
+		}
+		copy(result[start:end], batch)
+	}
+	return result, nil
+}
+
+func (p *OpenAIProvider) embedBatch(ctx context.Context, texts []string) ([][]float32, error) {
 	payload, err := json.Marshal(map[string]any{
 		"model": p.cfg.EmbedModel, "input": texts,
 	})

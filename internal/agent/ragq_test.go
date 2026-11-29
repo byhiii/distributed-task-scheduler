@@ -17,8 +17,9 @@ func TestMockRAGQuality(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(results) == 0 || results[0].Chunk.ID != "fix-03" {
-		t.Fatalf("Top1 应命中 fix-03(echo 卡 running)，实际 %+v", results)
+	// 知识库按四视角拆解，同一 bug 有多个 chunk；用 Source 溯源字段判断命中。
+	if len(results) == 0 || results[0].Chunk.Source != "fix-03" {
+		t.Fatalf("Top1 应命中 fix-03(echo 卡 running) 的某个视角，实际 %+v", results)
 	}
 	if results[0].Score <= results[1].Score {
 		t.Fatalf("Top1 分数应显著高于 Top2: %.3f vs %.3f", results[0].Score, results[1].Score)
