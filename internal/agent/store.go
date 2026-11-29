@@ -139,7 +139,7 @@ func (s *Store) FinishRun(id uint64, status, finalAnswer string, promptTokens, c
 		Where("id = ? AND status IN ?", id, []string{"pending", "running"}).
 		Updates(map[string]any{
 			"status": status, "final_answer": finalAnswer,
-			"tokens_prompt": promptTokens, "tokens_completion": compTokens,
+			"tokens_prompt": promptTokens, "tokens_comp": compTokens,
 		})
 	if tx.Error != nil {
 		return false, tx.Error

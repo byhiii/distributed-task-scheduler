@@ -4,15 +4,17 @@ import "time"
 
 // Run 是一次 Agent 执行。状态与恢复起点是权威数据，存在控制面 MySQL。
 type Run struct {
-	ID           uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
-	Goal         string    `gorm:"type:text;not null" json:"goal"`
-	Status       string    `gorm:"size:16;not null;default:pending;index" json:"status"`
-	ResumeFrom   int       `gorm:"not null;default:1" json:"resume_from"`
-	FinalAnswer  string    `gorm:"type:text" json:"final_answer,omitempty"`
-	TokensPrompt int       `gorm:"default:0" json:"tokens_prompt"`
-	TokensComp   int       `gorm:"default:0" json:"tokens_completion"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	ID           uint64 `gorm:"primaryKey;autoIncrement" json:"id"`
+	Goal         string `gorm:"type:text;not null" json:"goal"`
+	Status       string `gorm:"size:16;not null;default:pending;index" json:"status"`
+	ResumeFrom   int    `gorm:"not null;default:1" json:"resume_from"`
+	FinalAnswer  string `gorm:"type:text" json:"final_answer,omitempty"`
+	TokensPrompt int    `gorm:"column:tokens_prompt;default:0" json:"tokens_prompt"`
+	// 显式列名 tokens_comp：与数据库实际列一致，避免手写 map 时用错名字。
+	// json 标签保留 tokens_completion 对外语义不变。
+	TokensComp int       `gorm:"column:tokens_comp;default:0" json:"tokens_completion"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 func (Run) TableName() string { return "agent_runs" }

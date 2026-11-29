@@ -101,6 +101,11 @@ func (h *Handler) launch(ctx context.Context, runID uint64) {
 		defer h.running.Delete(runID)
 		if err := h.runtime.Execute(ctx, runID); err != nil {
 			zap.L().Warn("Agent run 执行失败", zap.Uint64("run_id", runID), zap.Error(err))
+			// 兜底落终态：Execute 内部错误（如列名写错、DB 抖动）不能让 run
+			// 永远停在 pending——否则客户端永远等不到结果，监控也看不出来。
+			if _, finErr := h.store.FinishRun(runID, "failed", err.Error(), 0, 0); finErr != nil {
+				zap.L().Error("兜底写入终态失败", zap.Uint64("run_id", runID), zap.Error(finErr))
+			}
 		}
 	}()
 }

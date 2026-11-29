@@ -472,6 +472,17 @@ curl localhost:8080/api/v1/runs/1   # 观察 status 与 steps
 go test ./internal/agent/... -run TestEvaluationSuite -v
 ```
 
+**真实 MySQL 集成测试**（验证终态写入链路的列名与 CAS）：
+
+```bash
+DTS_TEST_MYSQL_DSN='root:123456@tcp(127.0.0.1:3306)/distributed_task_scheduler?charset=utf8mb4&parseTime=True&loc=Local' \
+  go test ./internal/agent/ -run TestFinishRunAgainstMySQL -v
+```
+
+这个集成测试的来源是一次真实 bug：`FinishRun` 手写 map 用了 `tokens_completion`，
+而 GORM 按字段名生成的实际列是 `tokens_comp`，导致终态 100% 写入失败、run 永远停在 pending。
+fakeStore 的单元测试覆盖不到 SQL 列名错误，所以补了真实数据库集成测试兜底。
+
 这套评测在开发中真实抓出两个 bug 并已修复：
 1. 死循环去重把"参数错误的重试"（args 相同）误判为重复调用，导致错误无法自我修正——改为只对成功执行的调用去重；
 2. 终态落库后 `finish()` 返回 nil，调用方误以为"继续下一步"，导致 run 已被判定失败却继续调 LLM 覆盖终态——改用 `ErrRunFinished` 哨兵立即终止循环。
