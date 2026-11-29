@@ -289,7 +289,12 @@ func (s *JobScheduler) executeJob(jobID uint) {
 	workerConn := s.router.Route(workerConns)
 	if workerConn == nil {
 		zap.L().Error("没有可用的 Worker", zap.String("job_name", job.Name))
+		// 该实例从未下发成功，不经过 finishInstance，需显式补记终态指标，
+		// 否则 success+failed+canceled == finished_total 不变式被破坏。
+		// 与 server.go 重试路径的无 Worker 分支保持一致。
 		s.jobInstanceRepo.UpdateJobInstance(instanceID, "failed", "", "no available worker")
+		metrics.JobTotalFinished.Inc()
+		metrics.JobFailedTotal.Inc()
 		return
 	}
 

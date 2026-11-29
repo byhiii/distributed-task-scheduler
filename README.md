@@ -72,10 +72,13 @@ cron 回调只捕获 jobID，每次触发时重新读取数据库，使修改立
 超时判定后仅把实例标记为失败，Worker 上的进程会继续跑到结束，既占用资源又可能产生副作用，
 并与后续重试形成重复执行。
 
-**修复**：Worker 侧用 `exec.CommandContext` + `context.WithTimeout(Task.timeout)` 本地计时，
-超时由 `cmd.Cancel` 直接 `syscall.Kill(-pid, SIGKILL)` 终止整个进程组（Setpgid 建独立进程组）；
-调度侧的超时巡检加 8 秒宽限期，避免与 Worker 端进程级超时同时判定。
-注意这条链路**不走 TaskCancel 消息**——超时终止是 Worker 本地行为。
+**修复**：双保险。主路径是 Worker 本地 `exec.CommandContext` +
+`context.WithTimeout(Task.timeout)` 计时，到点由 `cmd.Cancel` 直接
+`syscall.Kill(-pid, SIGKILL)` 终止整个进程组（Setpgid 建独立进程组）；
+调度侧的超时巡检加 8 秒宽限期（`timeoutGrace`，避免与 Worker 本地超时同时判定），
+若宽限期后仍未收到结果，则 CAS 置失败并通过 `cancelOnWorker()` **补发 TaskCancel**
+作为兜底——应对 Worker 本地计时失效（如进程卡死）的场景。
+所以超时路径**也会**下发 TaskCancel，只是它发生在本地超时之后的兜底时机。
 
 ### 5. 重启后在飞任务的超时监控全部丢失
 
@@ -297,7 +300,7 @@ curl -X PUT http://localhost:8080/api/v1/jobs/1/enabled \
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| POST | `/api/v1/job-instances/:id/cancel` | 取消任务：仅未开始执行的实例进程会被终止；执行中的实例只置 DB 终态 `canceled`（拒收后续结果上报），Worker 进程继续运行到结束 |
+| POST | `/api/v1/job-instances/:id/cancel` | 取消运行中的实例：DB 置终态 `canceled`（拒收后续结果上报），Worker 收到 TaskCancel 后终止对应进程组 |
 
 状态机：
 
@@ -592,18 +595,21 @@ fakeStore 的单元测试覆盖不到 SQL 列名错误，所以补了真实数�
 
 这些是当前实现的真实约束：
 
-1. **超时终止与取消指令是两条独立链路**，不要混为一谈：
+1. **超时终止与取消指令的触发源不同，但最终汇聚到同一条 kill 路径**：
 
-   - **超时终止**：Worker 本地 `internal/worker/executor_unix.go` 的
+   - **超时终止（主）**：Worker 本地 `internal/worker/executor_unix.go` 的
      `context.WithTimeout(Task.timeout)` 计时，到点由 `exec.CommandContext` 的
-     `cmd.Cancel` 直接 `syscall.Kill(-pid, SIGKILL)` 杀整个进程组（Setpgid 建独立进程组），
-     **不经过调度侧的 TaskCancel 消息**。
+     `cmd.Cancel` 直接 `syscall.Kill(-pid, SIGKILL)` 杀整个进程组（Setpgid 建独立进程组）。
+   - **超时兜底**：Scheduler 的 `checkTimeouts()` 在 `timeoutGrace` 宽限期后仍未收到结果，
+     会 CAS 置失败并**补发 TaskCancel**（`cron.go` 的 `cancelOnWorker()`），
+     应对 Worker 本地计时失效的场景。
    - **API 取消**：`POST /job-instances/:id/cancel` → Scheduler 发 `TaskCancel`
-     并把 DB 置 `canceled`（终态 CAS 会拒掉后续结果上报）；Worker 收到后调用
-     `cancelTask()` 触发该任务 context 取消，由 `CommandContext` 终止进程组。
+     并把 DB 置 `canceled`（终态 CAS 会拒掉后续结果上报）。
 
-   两者最终都汇聚到 `CommandContext` 的 context 取消，但触发源不同：
-   一个是 Worker 本地定时器，一个是 Scheduler 下发的消息。
+   后两者都由 Worker 的 `cancelTask()` 触发该任务 context 取消，
+   最终同样走 `CommandContext` 的 `cmd.Cancel` 杀进程组。
+   也就是说：早期 Worker 收包循环同步执行、读不到执行中取消指令的限制，
+   在改为三段式后已消除——执行中的任务现在能收到取消并被真正终止。
    当前实现里 Worker 采用**接收 / 执行 / 发送三段式**（`internal/worker/client.go`）：
    接收循环只读、`runTask` 在独立 goroutine 执行、所有 `stream.Send` 经 `sendCh`
    由单一 `sendLoop` 串行发出——因此执行中的任务也能及时收到取消指令，
