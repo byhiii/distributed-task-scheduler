@@ -1,619 +1,157 @@
 [
   {
-    "id": "fix-01-现象",
-    "title": "[现象] 分布式锁持锁区间过短",
+    "id": "fix-01",
+    "title": "分布式锁持锁区间过短",
     "content": "故障现象：分布式锁持锁区间过短。表现：多调度中心重复调度：持锁区间改为覆盖下发到终态落库的完整过程，并引入看门狗按 3 秒周期续期。锁丢失时拒绝结果上报。",
     "source": "fix-01",
-    "view": "现象"
-  },
-  {
-    "id": "fix-01-根因",
-    "title": "[根因] 分布式锁持锁区间过短",
-    "content": "根因分析：分布式锁持锁区间过短。多调度中心重复调度：持锁区间改为覆盖下发到终态落库的完整过程，并引入看门狗按 3 秒周期续期。锁丢失时拒绝结果上报。 关键在于定位触发条件与并发时序。",
-    "source": "fix-01",
-    "view": "根因"
-  },
-  {
-    "id": "fix-01-修复",
-    "title": "[修复] 分布式锁持锁区间过短",
-    "content": "修复方案：分布式锁持锁区间过短。多调度中心重复调度：持锁区间改为覆盖下发到终态落库的完整过程，并引入看门狗按 3 秒周期续期。锁丢失时拒绝结果上报。",
-    "source": "fix-01",
     "view": "修复"
   },
   {
-    "id": "fix-01-验证",
-    "title": "[验证] 分布式锁持锁区间过短",
-    "content": "验证方法：分布式锁持锁区间过短。多调度中心重复调度：持锁区间改为覆盖下发到终态落库的完整过程，并引入看门狗按 3 秒周期续期。锁丢失时拒绝结果上报。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-01",
-    "view": "验证"
-  },
-  {
-    "id": "fix-02-现象",
-    "title": "[现象] 终态并发改写一致",
+    "id": "fix-02",
+    "title": "终态并发改写一致",
     "content": "故障现象：终态并发改写一致。表现：结果上报、超时巡检、用户取消三条路径并发改写同一条记录：以 CAS 条件更新作为终态唯一入口，只有第一个生效，避免重复计数。",
     "source": "fix-02",
-    "view": "现象"
-  },
-  {
-    "id": "fix-02-根因",
-    "title": "[根因] 终态并发改写一致",
-    "content": "根因分析：终态并发改写一致。结果上报、超时巡检、用户取消三条路径并发改写同一条记录：以 CAS 条件更新作为终态唯一入口，只有第一个生效，避免重复计数。 关键在于定位触发条件与并发时序。",
-    "source": "fix-02",
-    "view": "根因"
-  },
-  {
-    "id": "fix-02-修复",
-    "title": "[修复] 终态并发改写一致",
-    "content": "修复方案：终态并发改写一致。结果上报、超时巡检、用户取消三条路径并发改写同一条记录：以 CAS 条件更新作为终态唯一入口，只有第一个生效，避免重复计数。",
-    "source": "fix-02",
     "view": "修复"
-  },
-  {
-    "id": "fix-02-验证",
-    "title": "[验证] 终态并发改写一致",
-    "content": "验证方法：终态并发改写一致。结果上报、超时巡检、用户取消三条路径并发改写同一条记录：以 CAS 条件更新作为终态唯一入口，只有第一个生效，避免重复计数。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-02",
-    "view": "验证"
   },
   {
     "id": "fix-03",
-    "title": "[现象] echo 类瞬时任务卡 running",
+    "title": "echo 类瞬时任务卡 running",
     "content": "故障现象：echo 类瞬时任务卡 running。表现：任务执行极快时结果上报早于状态置 running：把状态流转置于任务下发之前，避免实例永久卡在 running。",
     "source": "fix-03",
-    "view": "现象"
-  },
-  {
-    "id": "fix-03-根因",
-    "title": "[根因] echo 类瞬时任务卡 running",
-    "content": "根因分析：echo 类瞬时任务卡 running。任务执行极快时结果上报早于状态置 running：把状态流转置于任务下发之前，避免实例永久卡在 running。 关键在于定位触发条件与并发时序。",
-    "source": "fix-03",
-    "view": "根因"
-  },
-  {
-    "id": "fix-03-修复",
-    "title": "[修复] echo 类瞬时任务卡 running",
-    "content": "修复方案：echo 类瞬时任务卡 running。任务执行极快时结果上报早于状态置 running：把状态流转置于任务下发之前，避免实例永久卡在 running。",
-    "source": "fix-03",
     "view": "修复"
   },
   {
-    "id": "fix-03-验证",
-    "title": "[验证] echo 类瞬时任务卡 running",
-    "content": "验证方法：echo 类瞬时任务卡 running。任务执行极快时结果上报早于状态置 running：把状态流转置于任务下发之前，避免实例永久卡在 running。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-03",
-    "view": "验证"
-  },
-  {
-    "id": "fix-04-现象",
-    "title": "[现象] fork 后代进程残留孤儿",
+    "id": "fix-04",
+    "title": "fork 后代进程残留孤儿",
     "content": "故障现象：fork 后代进程残留孤儿。表现：任务 fork 出子进程后超时取消只杀父进程：把子进程放入独立进程组，超时或取消时 kill(-pid) 终止整棵进程树。",
     "source": "fix-04",
-    "view": "现象"
-  },
-  {
-    "id": "fix-04-根因",
-    "title": "[根因] fork 后代进程残留孤儿",
-    "content": "根因分析：fork 后代进程残留孤儿。任务 fork 出子进程后超时取消只杀父进程：把子进程放入独立进程组，超时或取消时 kill(-pid) 终止整棵进程树。 关键在于定位触发条件与并发时序。",
-    "source": "fix-04",
-    "view": "根因"
-  },
-  {
-    "id": "fix-04-修复",
-    "title": "[修复] fork 后代进程残留孤儿",
-    "content": "修复方案：fork 后代进程残留孤儿。任务 fork 出子进程后超时取消只杀父进程：把子进程放入独立进程组，超时或取消时 kill(-pid) 终止整棵进程树。",
-    "source": "fix-04",
     "view": "修复"
   },
   {
-    "id": "fix-04-验证",
-    "title": "[验证] fork 后代进程残留孤儿",
-    "content": "验证方法：fork 后代进程残留孤儿。任务 fork 出子进程后超时取消只杀父进程：把子进程放入独立进程组，超时或取消时 kill(-pid) 终止整棵进程树。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-04",
-    "view": "验证"
-  },
-  {
-    "id": "fix-05-现象",
-    "title": "[现象] Worker 断连无法恢复",
+    "id": "fix-05",
+    "title": "Worker 断连无法恢复",
     "content": "故障现象：Worker 断连无法恢复。表现：Worker 掉线后任务永久挂起：实现心跳巡检与指数退避重连，1s 起、2s、4s 封顶 30s，10s 未收心跳判定离线。",
     "source": "fix-05",
-    "view": "现象"
-  },
-  {
-    "id": "fix-05-根因",
-    "title": "[根因] Worker 断连无法恢复",
-    "content": "根因分析：Worker 断连无法恢复。Worker 掉线后任务永久挂起：实现心跳巡检与指数退避重连，1s 起、2s、4s 封顶 30s，10s 未收心跳判定离线。 关键在于定位触发条件与并发时序。",
-    "source": "fix-05",
-    "view": "根因"
-  },
-  {
-    "id": "fix-05-修复",
-    "title": "[修复] Worker 断连无法恢复",
-    "content": "修复方案：Worker 断连无法恢复。Worker 掉线后任务永久挂起：实现心跳巡检与指数退避重连，1s 起、2s、4s 封顶 30s，10s 未收心跳判定离线。",
-    "source": "fix-05",
     "view": "修复"
   },
   {
-    "id": "fix-05-验证",
-    "title": "[验证] Worker 断连无法恢复",
-    "content": "验证方法：Worker 断连无法恢复。Worker 掉线后任务永久挂起：实现心跳巡检与指数退避重连，1s 起、2s、4s 封顶 30s，10s 未收心跳判定离线。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-05",
-    "view": "验证"
-  },
-  {
-    "id": "fix-06-现象",
-    "title": "[现象] 指标对不上账",
+    "id": "fix-06",
+    "title": "指标对不上账",
     "content": "故障现象：指标对不上账。表现：任务成功率与延迟口径不对称：保证 success + failed + canceled == finished_total，终态只在唯一入口结算。",
     "source": "fix-06",
-    "view": "现象"
-  },
-  {
-    "id": "fix-06-根因",
-    "title": "[根因] 指标对不上账",
-    "content": "根因分析：指标对不上账。任务成功率与延迟口径不对称：保证 success + failed + canceled == finished_total，终态只在唯一入口结算。 关键在于定位触发条件与并发时序。",
-    "source": "fix-06",
-    "view": "根因"
-  },
-  {
-    "id": "fix-06-修复",
-    "title": "[修复] 指标对不上账",
-    "content": "修复方案：指标对不上账。任务成功率与延迟口径不对称：保证 success + failed + canceled == finished_total，终态只在唯一入口结算。",
-    "source": "fix-06",
     "view": "修复"
   },
   {
-    "id": "fix-06-验证",
-    "title": "[验证] 指标对不上账",
-    "content": "验证方法：指标对不上账。任务成功率与延迟口径不对称：保证 success + failed + canceled == finished_total，终态只在唯一入口结算。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-06",
-    "view": "验证"
-  },
-  {
-    "id": "fix-07-现象",
-    "title": "[现象] 删除任务后孤儿实例",
+    "id": "fix-07",
+    "title": "删除任务后孤儿实例",
     "content": "故障现象：删除任务后孤儿实例。表现：任务定义被删后 running 实例无人监控：启动时按 deleted_at IS NULL 显式收敛孤儿实例为失败。",
     "source": "fix-07",
-    "view": "现象"
-  },
-  {
-    "id": "fix-07-根因",
-    "title": "[根因] 删除任务后孤儿实例",
-    "content": "根因分析：删除任务后孤儿实例。任务定义被删后 running 实例无人监控：启动时按 deleted_at IS NULL 显式收敛孤儿实例为失败。 关键在于定位触发条件与并发时序。",
-    "source": "fix-07",
-    "view": "根因"
-  },
-  {
-    "id": "fix-07-修复",
-    "title": "[修复] 删除任务后孤儿实例",
-    "content": "修复方案：删除任务后孤儿实例。任务定义被删后 running 实例无人监控：启动时按 deleted_at IS NULL 显式收敛孤儿实例为失败。",
-    "source": "fix-07",
     "view": "修复"
   },
   {
-    "id": "fix-07-验证",
-    "title": "[验证] 删除任务后孤儿实例",
-    "content": "验证方法：删除任务后孤儿实例。任务定义被删后 running 实例无人监控：启动时按 deleted_at IS NULL 显式收敛孤儿实例为失败。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-07",
-    "view": "验证"
-  },
-  {
-    "id": "fix-08-现象",
-    "title": "[现象] Agent 终态列名写错",
+    "id": "fix-08",
+    "title": "Agent 终态列名写错",
     "content": "故障现象：Agent 终态列名写错。表现：FinishRun 手写 map 用 tokens_completion 但数据库列是 tokens_comp，Error 1054 导致 run 永久 pending：显式声明 gorm column 并补真实 MySQL 集成测试。",
     "source": "fix-08",
-    "view": "现象"
-  },
-  {
-    "id": "fix-08-根因",
-    "title": "[根因] Agent 终态列名写错",
-    "content": "根因分析：Agent 终态列名写错。FinishRun 手写 map 用 tokens_completion 但数据库列是 tokens_comp，Error 1054 导致 run 永久 pending：显式声明 gorm column 并补真实 MySQL 集成测试。 关键在于定位触发条件与并发时序。",
-    "source": "fix-08",
-    "view": "根因"
-  },
-  {
-    "id": "fix-08-修复",
-    "title": "[修复] Agent 终态列名写错",
-    "content": "修复方案：Agent 终态列名写错。FinishRun 手写 map 用 tokens_completion 但数据库列是 tokens_comp，Error 1054 导致 run 永久 pending：显式声明 gorm column 并补真实 MySQL 集成测试。",
-    "source": "fix-08",
     "view": "修复"
   },
   {
-    "id": "fix-08-验证",
-    "title": "[验证] Agent 终态列名写错",
-    "content": "验证方法：Agent 终态列名写错。FinishRun 手写 map 用 tokens_completion 但数据库列是 tokens_comp，Error 1054 导致 run 永久 pending：显式声明 gorm column 并补真实 MySQL 集成测试。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-08",
-    "view": "验证"
-  },
-  {
-    "id": "fix-09-现象",
-    "title": "[现象] Agent 异步任务 context 取消",
+    "id": "fix-09",
+    "title": "Agent 异步任务 context 取消",
     "content": "故障现象：Agent 异步任务 context 取消。表现：HTTP 响应返回后 Gin 取消 request context，Agent 收到 context canceled 中断：异步 goroutine 必须用 context.Background()。",
     "source": "fix-09",
-    "view": "现象"
-  },
-  {
-    "id": "fix-09-根因",
-    "title": "[根因] Agent 异步任务 context 取消",
-    "content": "根因分析：Agent 异步任务 context 取消。HTTP 响应返回后 Gin 取消 request context，Agent 收到 context canceled 中断：异步 goroutine 必须用 context.Background()。 关键在于定位触发条件与并发时序。",
-    "source": "fix-09",
-    "view": "根因"
-  },
-  {
-    "id": "fix-09-修复",
-    "title": "[修复] Agent 异步任务 context 取消",
-    "content": "修复方案：Agent 异步任务 context 取消。HTTP 响应返回后 Gin 取消 request context，Agent 收到 context canceled 中断：异步 goroutine 必须用 context.Background()。",
-    "source": "fix-09",
     "view": "修复"
   },
   {
-    "id": "fix-09-验证",
-    "title": "[验证] Agent 异步任务 context 取消",
-    "content": "验证方法：Agent 异步任务 context 取消。HTTP 响应返回后 Gin 取消 request context，Agent 收到 context canceled 中断：异步 goroutine 必须用 context.Background()。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-09",
-    "view": "验证"
-  },
-  {
-    "id": "fix-10-现象",
-    "title": "[现象] Agent mock 只走浅路径",
+    "id": "fix-10",
+    "title": "Agent mock 只走浅路径",
     "content": "故障现象：Agent mock 只走浅路径。表现：MockProvider 默认无 tool_calls，Agent 一步收尾 steps 和 token 全为 0：默认 mock 内置完整诊断脚本并加回归断言。",
     "source": "fix-10",
-    "view": "现象"
-  },
-  {
-    "id": "fix-10-根因",
-    "title": "[根因] Agent mock 只走浅路径",
-    "content": "根因分析：Agent mock 只走浅路径。MockProvider 默认无 tool_calls，Agent 一步收尾 steps 和 token 全为 0：默认 mock 内置完整诊断脚本并加回归断言。 关键在于定位触发条件与并发时序。",
-    "source": "fix-10",
-    "view": "根因"
-  },
-  {
-    "id": "fix-10-修复",
-    "title": "[修复] Agent mock 只走浅路径",
-    "content": "修复方案：Agent mock 只走浅路径。MockProvider 默认无 tool_calls，Agent 一步收尾 steps 和 token 全为 0：默认 mock 内置完整诊断脚本并加回归断言。",
-    "source": "fix-10",
     "view": "修复"
   },
   {
-    "id": "fix-10-验证",
-    "title": "[验证] Agent mock 只走浅路径",
-    "content": "验证方法：Agent mock 只走浅路径。MockProvider 默认无 tool_calls，Agent 一步收尾 steps 和 token 全为 0：默认 mock 内置完整诊断脚本并加回归断言。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-10",
-    "view": "验证"
-  },
-  {
-    "id": "fix-11-现象",
-    "title": "[现象] UTF-8 字节截断导致中文写入失败",
+    "id": "fix-11",
+    "title": "UTF-8 字节截断导致中文写入失败",
     "content": "故障现象：UTF-8 字节截断导致中文写入失败。表现：oneLine 用 s[:200] 按字节切中文，从汉字中间切断产生非法 UTF-8，MySQL 写 result_digest 报 Error 1366；mock 返回 ASCII 不触发，真实 LLM 返回中文必现：改为按 rune 截断。",
     "source": "fix-11",
-    "view": "现象"
-  },
-  {
-    "id": "fix-11-根因",
-    "title": "[根因] UTF-8 字节截断导致中文写入失败",
-    "content": "根因分析：UTF-8 字节截断导致中文写入失败。oneLine 用 s[:200] 按字节切中文，从汉字中间切断产生非法 UTF-8，MySQL 写 result_digest 报 Error 1366；mock 返回 ASCII 不触发，真实 LLM 返回中文必现：改为按 rune 截断。 关键在于定位触发条件与并发时序。",
-    "source": "fix-11",
-    "view": "根因"
-  },
-  {
-    "id": "fix-11-修复",
-    "title": "[修复] UTF-8 字节截断导致中文写入失败",
-    "content": "修复方案：UTF-8 字节截断导致中文写入失败。oneLine 用 s[:200] 按字节切中文，从汉字中间切断产生非法 UTF-8，MySQL 写 result_digest 报 Error 1366；mock 返回 ASCII 不触发，真实 LLM 返回中文必现：改为按 rune 截断。",
-    "source": "fix-11",
     "view": "修复"
   },
   {
-    "id": "fix-11-验证",
-    "title": "[验证] UTF-8 字节截断导致中文写入失败",
-    "content": "验证方法：UTF-8 字节截断导致中文写入失败。oneLine 用 s[:200] 按字节切中文，从汉字中间切断产生非法 UTF-8，MySQL 写 result_digest 报 Error 1366；mock 返回 ASCII 不触发，真实 LLM 返回中文必现：改为按 rune 截断。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-11",
-    "view": "验证"
-  },
-  {
-    "id": "fix-13-现象",
-    "title": "[现象] 看门狗自查释放锁时自死锁",
+    "id": "fix-13",
+    "title": "看门狗自查释放锁时自死锁",
     "content": "故障现象：看门狗自查释放锁时自死锁。表现：看门狗自查发现实例终态后调 release，而 release 在 once.Do 里等 done，done 只能由该 goroutine 自己关闭，形成死锁闭环：拆分 releaseOnce（不等 done）与外部 release（等 done），自查路径调前者。",
     "source": "fix-13",
-    "view": "现象"
-  },
-  {
-    "id": "fix-13-根因",
-    "title": "[根因] 看门狗自查释放锁时自死锁",
-    "content": "根因分析：看门狗自查释放锁时自死锁。看门狗自查发现实例终态后调 release，而 release 在 once.Do 里等 done，done 只能由该 goroutine 自己关闭，形成死锁闭环：拆分 releaseOnce（不等 done）与外部 release（等 done），自查路径调前者。 关键在于定位触发条件与并发时序。",
-    "source": "fix-13",
-    "view": "根因"
-  },
-  {
-    "id": "fix-13-修复",
-    "title": "[修复] 看门狗自查释放锁时自死锁",
-    "content": "修复方案：看门狗自查释放锁时自死锁。看门狗自查发现实例终态后调 release，而 release 在 once.Do 里等 done，done 只能由该 goroutine 自己关闭，形成死锁闭环：拆分 releaseOnce（不等 done）与外部 release（等 done），自查路径调前者。",
-    "source": "fix-13",
     "view": "修复"
   },
   {
-    "id": "fix-13-验证",
-    "title": "[验证] 看门狗自查释放锁时自死锁",
-    "content": "验证方法：看门狗自查释放锁时自死锁。看门狗自查发现实例终态后调 release，而 release 在 once.Do 里等 done，done 只能由该 goroutine 自己关闭，形成死锁闭环：拆分 releaseOnce（不等 done）与外部 release（等 done），自查路径调前者。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-13",
-    "view": "验证"
-  },
-  {
-    "id": "fix-14-现象",
-    "title": "[现象] 重试实例 ID 累加超出列长",
+    "id": "fix-14",
+    "title": "重试实例 ID 累加超出列长",
     "content": "故障现象：重试实例 ID 累加超出列长。表现：重试 ID 用 %s-retry-%d 拼接，第二次重试变成 ...-retry-1-retry-2 超出 varchar(36)，Error 1406 导致重试永久失败：用正则剥离已有后缀，始终基于原始 ID 生成。",
     "source": "fix-14",
-    "view": "现象"
-  },
-  {
-    "id": "fix-14-根因",
-    "title": "[根因] 重试实例 ID 累加超出列长",
-    "content": "根因分析：重试实例 ID 累加超出列长。重试 ID 用 %s-retry-%d 拼接，第二次重试变成 ...-retry-1-retry-2 超出 varchar(36)，Error 1406 导致重试永久失败：用正则剥离已有后缀，始终基于原始 ID 生成。 关键在于定位触发条件与并发时序。",
-    "source": "fix-14",
-    "view": "根因"
-  },
-  {
-    "id": "fix-14-修复",
-    "title": "[修复] 重试实例 ID 累加超出列长",
-    "content": "修复方案：重试实例 ID 累加超出列长。重试 ID 用 %s-retry-%d 拼接，第二次重试变成 ...-retry-1-retry-2 超出 varchar(36)，Error 1406 导致重试永久失败：用正则剥离已有后缀，始终基于原始 ID 生成。",
-    "source": "fix-14",
     "view": "修复"
   },
   {
-    "id": "fix-14-验证",
-    "title": "[验证] 重试实例 ID 累加超出列长",
-    "content": "验证方法：重试实例 ID 累加超出列长。重试 ID 用 %s-retry-%d 拼接，第二次重试变成 ...-retry-1-retry-2 超出 varchar(36)，Error 1406 导致重试永久失败：用正则剥离已有后缀，始终基于原始 ID 生成。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-14",
-    "view": "验证"
-  },
-  {
-    "id": "fix-15-现象",
-    "title": "[现象] 重试路径状态流转顺序颠倒",
+    "id": "fix-15",
+    "title": "重试路径状态流转顺序颠倒",
     "content": "故障现象：重试路径状态流转顺序颠倒。表现：主路径先置 running+deadline 再下发，重试路径却先下发后流转：毫秒级上报时结果处理可能先于 deadline 登记，残留 deadline 被超时巡检误判 scheduler timeout：统一为先流转再下发。",
     "source": "fix-15",
-    "view": "现象"
-  },
-  {
-    "id": "fix-15-根因",
-    "title": "[根因] 重试路径状态流转顺序颠倒",
-    "content": "根因分析：重试路径状态流转顺序颠倒。主路径先置 running+deadline 再下发，重试路径却先下发后流转：毫秒级上报时结果处理可能先于 deadline 登记，残留 deadline 被超时巡检误判 scheduler timeout：统一为先流转再下发。 关键在于定位触发条件与并发时序。",
-    "source": "fix-15",
-    "view": "根因"
-  },
-  {
-    "id": "fix-15-修复",
-    "title": "[修复] 重试路径状态流转顺序颠倒",
-    "content": "修复方案：重试路径状态流转顺序颠倒。主路径先置 running+deadline 再下发，重试路径却先下发后流转：毫秒级上报时结果处理可能先于 deadline 登记，残留 deadline 被超时巡检误判 scheduler timeout：统一为先流转再下发。",
-    "source": "fix-15",
     "view": "修复"
   },
   {
-    "id": "fix-15-验证",
-    "title": "[验证] 重试路径状态流转顺序颠倒",
-    "content": "验证方法：重试路径状态流转顺序颠倒。主路径先置 running+deadline 再下发，重试路径却先下发后流转：毫秒级上报时结果处理可能先于 deadline 登记，残留 deadline 被超时巡检误判 scheduler timeout：统一为先流转再下发。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-15",
-    "view": "验证"
-  },
-  {
-    "id": "fix-16-现象",
-    "title": "[现象] 实例终态后分布式锁泄漏",
+    "id": "fix-16",
+    "title": "实例终态后分布式锁泄漏",
     "content": "故障现象：实例终态后分布式锁泄漏。表现：Worker 掉线批量清理绕过 finishInstance 不释放锁，看门狗无限续期导致该 job 永久不再调度：看门狗每轮自查实例状态，终态即自我释放，作为所有终态路径的统一兜底。",
     "source": "fix-16",
-    "view": "现象"
-  },
-  {
-    "id": "fix-16-根因",
-    "title": "[根因] 实例终态后分布式锁泄漏",
-    "content": "根因分析：实例终态后分布式锁泄漏。Worker 掉线批量清理绕过 finishInstance 不释放锁，看门狗无限续期导致该 job 永久不再调度：看门狗每轮自查实例状态，终态即自我释放，作为所有终态路径的统一兜底。 关键在于定位触发条件与并发时序。",
-    "source": "fix-16",
-    "view": "根因"
-  },
-  {
-    "id": "fix-16-修复",
-    "title": "[修复] 实例终态后分布式锁泄漏",
-    "content": "修复方案：实例终态后分布式锁泄漏。Worker 掉线批量清理绕过 finishInstance 不释放锁，看门狗无限续期导致该 job 永久不再调度：看门狗每轮自查实例状态，终态即自我释放，作为所有终态路径的统一兜底。",
-    "source": "fix-16",
     "view": "修复"
   },
   {
-    "id": "fix-16-验证",
-    "title": "[验证] 实例终态后分布式锁泄漏",
-    "content": "验证方法：实例终态后分布式锁泄漏。Worker 掉线批量清理绕过 finishInstance 不释放锁，看门狗无限续期导致该 job 永久不再调度：看门狗每轮自查实例状态，终态即自我释放，作为所有终态路径的统一兜底。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-16",
-    "view": "验证"
-  },
-  {
-    "id": "fix-17-现象",
-    "title": "[现象] instanceID 跨 goroutine 数据竞争",
+    "id": "fix-17",
+    "title": "instanceID 跨 goroutine 数据竞争",
     "content": "故障现象：instanceID 跨 goroutine 数据竞争。表现：看门狗 goroutine 读 instanceID 指针、主 goroutine 写，无同步产生 data race：用 sync.RWMutex 保护读写。",
     "source": "fix-17",
-    "view": "现象"
-  },
-  {
-    "id": "fix-17-根因",
-    "title": "[根因] instanceID 跨 goroutine 数据竞争",
-    "content": "根因分析：instanceID 跨 goroutine 数据竞争。看门狗 goroutine 读 instanceID 指针、主 goroutine 写，无同步产生 data race：用 sync.RWMutex 保护读写。 关键在于定位触发条件与并发时序。",
-    "source": "fix-17",
-    "view": "根因"
-  },
-  {
-    "id": "fix-17-修复",
-    "title": "[修复] instanceID 跨 goroutine 数据竞争",
-    "content": "修复方案：instanceID 跨 goroutine 数据竞争。看门狗 goroutine 读 instanceID 指针、主 goroutine 写，无同步产生 data race：用 sync.RWMutex 保护读写。",
-    "source": "fix-17",
     "view": "修复"
   },
   {
-    "id": "fix-17-验证",
-    "title": "[验证] instanceID 跨 goroutine 数据竞争",
-    "content": "验证方法：instanceID 跨 goroutine 数据竞争。看门狗 goroutine 读 instanceID 指针、主 goroutine 写，无同步产生 data race：用 sync.RWMutex 保护读写。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-17",
-    "view": "验证"
-  },
-  {
-    "id": "fix-18-现象",
-    "title": "[现象] 取消计数器缺失导致指标不变式失效",
+    "id": "fix-18",
+    "title": "取消计数器缺失导致指标不变式失效",
     "content": "故障现象：取消计数器缺失导致指标不变式失效。表现：finished_total 在 finishInstance 无条件累加，switch 只有 success/failed 两分支，用户取消推高 finished 却无分子：新增 JobCanceledTotal 并补 case。",
     "source": "fix-18",
-    "view": "现象"
-  },
-  {
-    "id": "fix-18-根因",
-    "title": "[根因] 取消计数器缺失导致指标不变式失效",
-    "content": "根因分析：取消计数器缺失导致指标不变式失效。finished_total 在 finishInstance 无条件累加，switch 只有 success/failed 两分支，用户取消推高 finished 却无分子：新增 JobCanceledTotal 并补 case。 关键在于定位触发条件与并发时序。",
-    "source": "fix-18",
-    "view": "根因"
-  },
-  {
-    "id": "fix-18-修复",
-    "title": "[修复] 取消计数器缺失导致指标不变式失效",
-    "content": "修复方案：取消计数器缺失导致指标不变式失效。finished_total 在 finishInstance 无条件累加，switch 只有 success/failed 两分支，用户取消推高 finished 却无分子：新增 JobCanceledTotal 并补 case。",
-    "source": "fix-18",
     "view": "修复"
   },
   {
-    "id": "fix-18-验证",
-    "title": "[验证] 取消计数器缺失导致指标不变式失效",
-    "content": "验证方法：取消计数器缺失导致指标不变式失效。finished_total 在 finishInstance 无条件累加，switch 只有 success/failed 两分支，用户取消推高 finished 却无分子：新增 JobCanceledTotal 并补 case。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-18",
-    "view": "验证"
-  },
-  {
-    "id": "fix-19-现象",
-    "title": "[现象] 重试实例不计 JobTotal 破坏不变式",
+    "id": "fix-19",
+    "title": "重试实例不计 JobTotal 破坏不变式",
     "content": "故障现象：重试实例不计 JobTotal 破坏不变式。表现：RetryTask 创建新实例下发不经过 executeJob，没有 JobTotal.Inc，失败时却增加 finished_total 导致 finished>total：创建成功后补记 JobTotal。",
     "source": "fix-19",
-    "view": "现象"
-  },
-  {
-    "id": "fix-19-根因",
-    "title": "[根因] 重试实例不计 JobTotal 破坏不变式",
-    "content": "根因分析：重试实例不计 JobTotal 破坏不变式。RetryTask 创建新实例下发不经过 executeJob，没有 JobTotal.Inc，失败时却增加 finished_total 导致 finished>total：创建成功后补记 JobTotal。 关键在于定位触发条件与并发时序。",
-    "source": "fix-19",
-    "view": "根因"
-  },
-  {
-    "id": "fix-19-修复",
-    "title": "[修复] 重试实例不计 JobTotal 破坏不变式",
-    "content": "修复方案：重试实例不计 JobTotal 破坏不变式。RetryTask 创建新实例下发不经过 executeJob，没有 JobTotal.Inc，失败时却增加 finished_total 导致 finished>total：创建成功后补记 JobTotal。",
-    "source": "fix-19",
     "view": "修复"
   },
   {
-    "id": "fix-19-验证",
-    "title": "[验证] 重试实例不计 JobTotal 破坏不变式",
-    "content": "验证方法：重试实例不计 JobTotal 破坏不变式。RetryTask 创建新实例下发不经过 executeJob，没有 JobTotal.Inc，失败时却增加 finished_total 导致 finished>total：创建成功后补记 JobTotal。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-19",
-    "view": "验证"
-  },
-  {
-    "id": "fix-20-现象",
-    "title": "[现象] 压测脚本进程拿不到 MySQL 密码",
+    "id": "fix-20",
+    "title": "压测脚本进程拿不到 MySQL 密码",
     "content": "故障现象：压测脚本进程拿不到 MySQL 密码。表现：config.json 密码清空后，Q() 客户端函数有环境变量默认值能连，但启动 scheduler 时没 export 该变量，子进程读到空密码报 Access denied (using password: NO)：启动进程前统一 export。",
     "source": "fix-20",
-    "view": "现象"
-  },
-  {
-    "id": "fix-20-根因",
-    "title": "[根因] 压测脚本进程拿不到 MySQL 密码",
-    "content": "根因分析：压测脚本进程拿不到 MySQL 密码。config.json 密码清空后，Q() 客户端函数有环境变量默认值能连，但启动 scheduler 时没 export 该变量，子进程读到空密码报 Access denied (using password: NO)：启动进程前统一 export。 关键在于定位触发条件与并发时序。",
-    "source": "fix-20",
-    "view": "根因"
-  },
-  {
-    "id": "fix-20-修复",
-    "title": "[修复] 压测脚本进程拿不到 MySQL 密码",
-    "content": "修复方案：压测脚本进程拿不到 MySQL 密码。config.json 密码清空后，Q() 客户端函数有环境变量默认值能连，但启动 scheduler 时没 export 该变量，子进程读到空密码报 Access denied (using password: NO)：启动进程前统一 export。",
-    "source": "fix-20",
     "view": "修复"
   },
   {
-    "id": "fix-20-验证",
-    "title": "[验证] 压测脚本进程拿不到 MySQL 密码",
-    "content": "验证方法：压测脚本进程拿不到 MySQL 密码。config.json 密码清空后，Q() 客户端函数有环境变量默认值能连，但启动 scheduler 时没 export 该变量，子进程读到空密码报 Access denied (using password: NO)：启动进程前统一 export。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-20",
-    "view": "验证"
-  },
-  {
-    "id": "fix-21-现象",
-    "title": "[现象] 压测重试ID与测试脚本路径问题",
+    "id": "fix-21",
+    "title": "压测重试ID与测试脚本路径问题",
     "content": "故障现象：压测重试ID与测试脚本路径问题。表现：Windows cmd 执行器下带引号的绝对路径被重复拼接导致 python 无法打开脚本：改用无引号短路径；同时发现 id 列 varchar(36) 与重试ID累加冲突。",
     "source": "fix-21",
-    "view": "现象"
-  },
-  {
-    "id": "fix-21-根因",
-    "title": "[根因] 压测重试ID与测试脚本路径问题",
-    "content": "根因分析：压测重试ID与测试脚本路径问题。Windows cmd 执行器下带引号的绝对路径被重复拼接导致 python 无法打开脚本：改用无引号短路径；同时发现 id 列 varchar(36) 与重试ID累加冲突。 关键在于定位触发条件与并发时序。",
-    "source": "fix-21",
-    "view": "根因"
-  },
-  {
-    "id": "fix-21-修复",
-    "title": "[修复] 压测重试ID与测试脚本路径问题",
-    "content": "修复方案：压测重试ID与测试脚本路径问题。Windows cmd 执行器下带引号的绝对路径被重复拼接导致 python 无法打开脚本：改用无引号短路径；同时发现 id 列 varchar(36) 与重试ID累加冲突。",
-    "source": "fix-21",
     "view": "修复"
   },
   {
-    "id": "fix-21-验证",
-    "title": "[验证] 压测重试ID与测试脚本路径问题",
-    "content": "验证方法：压测重试ID与测试脚本路径问题。Windows cmd 执行器下带引号的绝对路径被重复拼接导致 python 无法打开脚本：改用无引号短路径；同时发现 id 列 varchar(36) 与重试ID累加冲突。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-21",
-    "view": "验证"
-  },
-  {
-    "id": "fix-22-现象",
-    "title": "[现象] 文档声称已修复但代码未改",
+    "id": "fix-22",
+    "title": "文档声称已修复但代码未改",
     "content": "故障现象：文档声称已修复但代码未改。表现：README 称分布式锁持锁区间已覆盖到终态落库，但代码 defer releaseLock 仍在下发处：审计发现后真正把释放移到 finishInstance；教训是文档必须与代码一致。",
     "source": "fix-22",
-    "view": "现象"
-  },
-  {
-    "id": "fix-22-根因",
-    "title": "[根因] 文档声称已修复但代码未改",
-    "content": "根因分析：文档声称已修复但代码未改。README 称分布式锁持锁区间已覆盖到终态落库，但代码 defer releaseLock 仍在下发处：审计发现后真正把释放移到 finishInstance；教训是文档必须与代码一致。 关键在于定位触发条件与并发时序。",
-    "source": "fix-22",
-    "view": "根因"
-  },
-  {
-    "id": "fix-22-修复",
-    "title": "[修复] 文档声称已修复但代码未改",
-    "content": "修复方案：文档声称已修复但代码未改。README 称分布式锁持锁区间已覆盖到终态落库，但代码 defer releaseLock 仍在下发处：审计发现后真正把释放移到 finishInstance；教训是文档必须与代码一致。",
-    "source": "fix-22",
     "view": "修复"
   },
   {
-    "id": "fix-22-验证",
-    "title": "[验证] 文档声称已修复但代码未改",
-    "content": "验证方法：文档声称已修复但代码未改。README 称分布式锁持锁区间已覆盖到终态落库，但代码 defer releaseLock 仍在下发处：审计发现后真正把释放移到 finishInstance；教训是文档必须与代码一致。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-22",
-    "view": "验证"
-  },
-  {
-    "id": "fix-23-现象",
-    "title": "[现象] 评测集数量注释漂移",
+    "id": "fix-23",
+    "title": "评测集数量注释漂移",
     "content": "故障现象：评测集数量注释漂移。表现：evalCases 注释写 10 条、实际已扩到 20 条，两处注释不一致：统一为真实条数；同类问题还有终态唯一入口的绝对化表述。",
     "source": "fix-23",
-    "view": "现象"
-  },
-  {
-    "id": "fix-23-根因",
-    "title": "[根因] 评测集数量注释漂移",
-    "content": "根因分析：评测集数量注释漂移。evalCases 注释写 10 条、实际已扩到 20 条，两处注释不一致：统一为真实条数；同类问题还有终态唯一入口的绝对化表述。 关键在于定位触发条件与并发时序。",
-    "source": "fix-23",
-    "view": "根因"
-  },
-  {
-    "id": "fix-23-修复",
-    "title": "[修复] 评测集数量注释漂移",
-    "content": "修复方案：评测集数量注释漂移。evalCases 注释写 10 条、实际已扩到 20 条，两处注释不一致：统一为真实条数；同类问题还有终态唯一入口的绝对化表述。",
-    "source": "fix-23",
     "view": "修复"
-  },
-  {
-    "id": "fix-23-验证",
-    "title": "[验证] 评测集数量注释漂移",
-    "content": "验证方法：评测集数量注释漂移。evalCases 注释写 10 条、实际已扩到 20 条，两处注释不一致：统一为真实条数；同类问题还有终态唯一入口的绝对化表述。 需通过回归测试或端到端实测确认修复生效。",
-    "source": "fix-23",
-    "view": "验证"
   },
   {
     "id": "constraint-01",
