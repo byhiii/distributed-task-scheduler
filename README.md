@@ -246,7 +246,7 @@ make run-scheduler                    # 调度中心（表结构自动迁移）
 make run-worker ID=worker-1           # 另开终端启动执行器
 ```
 
-**安全约定**：`configs/config.json` 中 `mysql.password` 为空串是刻意的——避免把开发凭据提交进仓库。
+**安全约定**：`configs/config.json` 中 `mysql.password` 留空，避免把开发凭据提交进仓库。
 本机直连用 `DTS_MYSQL_PASSWORD` 注入；Docker Compose 路径本身已用环境变量覆盖（见 `docker-compose.yml`）。
 
 所有配置项均可用环境变量覆盖，适合容器与 CI：
@@ -378,7 +378,7 @@ success + failed + canceled == finished_total <= job_total
 | 调度延迟 | `histogram_quantile(0.99, sum(rate(scheduler_job_duration_seconds_bucket[30d])) by (le))` | < 200ms | P99 超过 200ms 即消耗预算 |
 | 服务可用性 | `sum(rate(http_requests_total{status!~"5.."}[30d])) / sum(rate(http_requests_total[30d]))` | ≥ 99.9% | 30 天约 43 分钟不可用 |
 
-如 SLO 被突破，优先排查指标异常而不是继续加功能；阈值按个人项目实际能力设定，非对外承诺（SLA）。
+如 SLO 被突破，优先排查指标异常而不是继续加功能；阈值按本地实测能力设定，非对外承诺（SLA）。
 
 
 ## 测试
@@ -536,7 +536,7 @@ curl localhost:8080/api/v1/runs/1   # 观察 status 与 steps
 
 `internal/agent/eval_test.go` 包含 40 条手工标注的评测样本（`TestEvaluationSuite`），覆盖：单次/多工具调用、三轮/四轮/五轮工具链、参数类型错误（数字/null/布尔/数组/超长）回灌、缺必填字段、非法 JSON、不存在的工具、死循环去重、直接回答、副作用幂等与跨轮重复、混合成功失败、同工具并行不撞键、长中文/Unicode/Markdown 答案、RAG 检索参与诊断链、连续错误达到上限。
 
-实测结果：**40/40 用例通过**。这是**回归测试**（验证关键分支不被改坏），不是模型能力评测——用例用 mock LLM 脚本驱动，准确率指标在这里没有统计意义，故不再宣称"准确率 100%"。
+实测结果：**40/40 用例通过**。这是**回归测试**（验证关键分支不被改坏），不是模型能力评测——用例用 mock LLM 脚本驱动，准确率指标在这里没有统计意义。
 
 ```bash
 go test ./internal/agent/... -run TestEvaluationSuite -v
@@ -557,11 +557,11 @@ go test ./internal/agent/... -run TestEvaluationSuite -v
 
 nDCG 单 gold 理论上限为 0.3392，test 的 0.3266 已达 96%——排序质量好，但样本小、CI 宽。
 
-**刻意不粉饰的短板**：
+**已知短板**：
 
 - Recall 100% 不等于检索完美——query 由知识条目派生（自生成），test 仅 20 条，CI 下界 83.9；
 - 域外拒绝率仅 36.7%，19/30 条无关查询被强行匹配；0.35 阈值未标定；
-- 知识库 34 条 = 20 个真实 bug + 2 个流程问题（文档/注释漂移）+ 12 条文档约束，曾尝试拆四视角到 100 条，但内容重复度过高（Jaccard 0.93）属注水，已回退；
+- 知识库 34 条 = 20 个真实 bug + 2 个流程问题（文档/注释漂移）+ 12 条文档约束，曾尝试拆四视角到 100 条，但内容重复度过高（Jaccard 0.93），已回退到手工精编的版本；
 - 评测集 98 条（68 域内 + 30 域外），规模远小于 RAGBench（十万级）/ BEIR（单集数百至上万），作为工程回归基线而非学术 benchmark。
 
 **真实 MySQL 集成测试**（验证终态写入链路的列名与 CAS）：
@@ -623,7 +623,7 @@ fakeStore 的单元测试覆盖不到 SQL 列名错误，所以补了真实数�
    仅有任务结束后的完整输出。
 8. **删除任务不级联清理实例**：实例记录会保留，其状态由启动时的孤儿收敛流程兜底。
 
-### Agent Runtime 的已知限制（有意不做，非遗漏）
+### Agent Runtime 的已知限制
 
 这些是评估过规模后主动推迟的能力，均有明确的实现路径：
 
