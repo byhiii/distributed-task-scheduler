@@ -14,6 +14,7 @@
   与任务业务耗时解耦。
 """
 import json
+import os
 import subprocess
 import sys
 import time
@@ -31,7 +32,8 @@ API = "http://localhost:8080/api/v1/jobs"
 READY = "http://localhost:8080/readyz"
 METRICS = "http://localhost:8080/metrics"
 
-MYSQL = ["mysql", "-h", "127.0.0.1", "-P", "3306", "-uroot", "-p123456",
+MYSQL_PASSWORD = os.environ.get("DTS_MYSQL_PASSWORD", "123456")
+MYSQL = ["mysql", "-h", "127.0.0.1", "-P", "3306", "-uroot", f"-p{MYSQL_PASSWORD}",
          "-D", "distributed_task_scheduler", "-N", "-B", "-e"]
 # 注意：redis-cli 没有 -q 选项（实测报 Unrecognized option），
 # 直接使用默认输出即可，多余空白在解析时 strip。

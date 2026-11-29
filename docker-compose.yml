@@ -15,7 +15,7 @@ services:
   mysql:
     image: mysql:8.0
     environment:
-      MYSQL_ROOT_PASSWORD: root123456
+      MYSQL_ROOT_PASSWORD: ${DTS_MYSQL_PASSWORD:-root123456}
       MYSQL_DATABASE: distributed_task_scheduler
       MYSQL_CHARSET: utf8mb4
       MYSQL_COLLATION: utf8mb4_unicode_ci
@@ -27,7 +27,7 @@ services:
     healthcheck:
       # Scheduler 启动时会向 MySQL 做连通性探测，这里确保探测发生在
       # 数据库真正可接受连接之后，避免启动竞态
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot123456"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${DTS_MYSQL_PASSWORD:-root123456}"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -61,7 +61,7 @@ services:
       DTS_MYSQL_HOST: mysql
       DTS_MYSQL_PORT: "3306"
       DTS_MYSQL_USER: root
-      DTS_MYSQL_PASSWORD: root123456
+      DTS_MYSQL_PASSWORD: ${DTS_MYSQL_PASSWORD:-root123456}
       DTS_MYSQL_DATABASE: distributed_task_scheduler
       DTS_REDIS_ADDR: redis:6379
       DTS_HTTP_ADDR: ":8080"
