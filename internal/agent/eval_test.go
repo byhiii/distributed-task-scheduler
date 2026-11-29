@@ -41,7 +41,7 @@ func evalCall(id, tool, args string) ToolCall {
 	return ToolCall{ID: id, Name: tool, Arguments: json.RawMessage(args)}
 }
 
-// evalCases 是 20 条覆盖典型/边界场景的评测集。
+// evalCases 是 40 条覆盖典型/边界场景的评测集。
 func evalCases() []evalCase {
 	return []evalCase{
 		{
@@ -235,10 +235,198 @@ func evalCases() []evalCase {
 			},
 			WantTools: []string{}, WantStatus: "failed", WantKeyword: "",
 		},
+		{
+			Name: "四轮混合工具链",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "query_failed_instances", `{"q":"24h"}`)}},
+				{ToolCalls: []ToolCall{evalCall("c2", "query_worker_health", `{"q":"all"}`)}},
+				{ToolCalls: []ToolCall{evalCall("c3", "query_instance_detail", `{"q":"i-1"}`)}},
+				{ToolCalls: []ToolCall{evalCall("c4", "write_report", `{"q":"done"}`)}},
+				{Content: "诊断完成：四轮查询完成"},
+			},
+			WantTools:  []string{"query_failed_instances", "query_worker_health", "query_instance_detail", "write_report"},
+			WantStatus: "success", WantKeyword: "四轮",
+		},
+		{
+			Name: "参数超长字符串回灌",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "echo_query", `{"q":"`+strings.Repeat("x", 5000)+`"}`)}},
+				{ToolCalls: []ToolCall{evalCall("c2", "echo_query", `{"q":"short"}`)}},
+				{Content: "诊断完成：参数已缩短"},
+			},
+			WantTools: []string{"echo_query", "echo_query"}, WantStatus: "success", WantKeyword: "缩短",
+		},
+		{
+			Name: "布尔值参数类型错误回灌",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "echo_query", `{"q":true}`)}},
+				{ToolCalls: []ToolCall{evalCall("c2", "echo_query", `{"q":"fixed"}`)}},
+				{Content: "诊断完成：布尔参数已修正"},
+			},
+			WantTools: []string{"echo_query"}, WantStatus: "success", WantKeyword: "布尔",
+		},
+		{
+			Name: "数组参数类型错误回灌",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "echo_query", `{"q":[1,2]}`)}},
+				{ToolCalls: []ToolCall{evalCall("c2", "echo_query", `{"q":"fixed"}`)}},
+				{Content: "诊断完成：数组参数已修正"},
+			},
+			WantTools: []string{"echo_query"}, WantStatus: "success", WantKeyword: "数组",
+		},
+		{
+			Name: "未知字段参数被忽略后收敛",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "echo_query", `{"q":"ok","extra":"ignored"}`)}},
+				{Content: "诊断完成：多余字段不影响"},
+			},
+			WantTools: []string{"echo_query"}, WantStatus: "success", WantKeyword: "多余字段",
+		},
+		{
+			Name: "工具名大小写不匹配",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "QUERY_FAILED_INSTANCES", `{"q":"1h"}`)}},
+				{ToolCalls: []ToolCall{evalCall("c2", "query_failed_instances", `{"q":"1h"}`)}},
+				{Content: "诊断完成：工具名已纠正"},
+			},
+			WantTools: []string{"query_failed_instances"}, WantStatus: "success", WantKeyword: "纠正",
+		},
+		{
+			Name: "空tool_calls无内容时收敛",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{}},
+				{Content: "诊断完成：无工具调用"},
+			},
+			WantTools: []string{}, WantStatus: "success", WantKeyword: "无工具",
+		},
+		{
+			Name: "两个副作用工具并行不重复",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{
+					evalCall("c1", "write_report", `{"q":"a"}`),
+					evalCall("c2", "write_report", `{"q":"b"}`),
+				}},
+				{Content: "诊断完成：两份报告已生成"},
+			},
+			WantTools: []string{"write_report", "write_report"}, WantStatus: "success", WantKeyword: "两份",
+		},
+		{
+			Name: "两次参数错误超过上限后失败",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "echo_query", `{}`)}},
+				{ToolCalls: []ToolCall{evalCall("c2", "echo_query", `{"q":"ok"}`)}},
+				{ToolCalls: []ToolCall{evalCall("c3", "echo_query", `{}`)}},
+				{ToolCalls: []ToolCall{evalCall("c4", "echo_query", `{"q":"ok2"}`)}},
+				{Content: "不应到达这里"},
+			},
+			WantTools:  []string{"echo_query"},
+			WantStatus: "failed", WantKeyword: "",
+		},
+		{
+			Name: "RAG检索工具参与诊断链",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "query_failed_instances", `{"q":"1h"}`)}},
+				{ToolCalls: []ToolCall{evalCall("c2", "search_solutions", `{"q":"no available worker"}`)}},
+				{Content: "诊断完成：检索到修复方案"},
+			},
+			WantTools:  []string{"query_failed_instances", "search_solutions"},
+			WantStatus: "success", WantKeyword: "修复方案",
+		},
+		{
+			Name: "全链路五工具诊断",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "query_failed_instances", `{"q":"1h"}`)}},
+				{ToolCalls: []ToolCall{evalCall("c2", "query_worker_health", `{"q":"all"}`)}},
+				{ToolCalls: []ToolCall{evalCall("c3", "query_instance_detail", `{"q":"i-1"}`)}},
+				{ToolCalls: []ToolCall{evalCall("c4", "search_solutions", `{"q":"timeout"}`)}},
+				{ToolCalls: []ToolCall{evalCall("c5", "write_report", `{"q":"done"}`)}},
+				{Content: "诊断完成：全链路报告已生成"},
+			},
+			WantTools:  []string{"query_failed_instances", "query_worker_health", "query_instance_detail", "search_solutions", "write_report"},
+			WantStatus: "success", WantKeyword: "全链路",
+		},
+		{
+			Name: "重复不存在工具超过上限失败",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "unknown_tool", `{"q":"x"}`)}},
+				{ToolCalls: []ToolCall{evalCall("c2", "unknown_tool", `{"q":"x"}`)}},
+				{ToolCalls: []ToolCall{evalCall("c3", "echo_query", `{"q":"ok"}`)}},
+				{Content: "不应到达这里"},
+			},
+			WantTools: []string{}, WantStatus: "failed", WantKeyword: "",
+		},
+		{
+			Name: "特殊字符参数回灌",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "echo_query", `{"q":"a\"b"}`)}},
+				{Content: "诊断完成：特殊字符已处理"},
+			},
+			WantTools: []string{"echo_query"}, WantStatus: "success", WantKeyword: "特殊字符",
+		},
+		{
+			Name: "Unicode参数回灌",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "echo_query", `{"q":"故障🔧诊断"}`)}},
+				{Content: "诊断完成：Unicode 参数正常"},
+			},
+			WantTools: []string{"echo_query"}, WantStatus: "success", WantKeyword: "Unicode",
+		},
+		{
+			Name: "空对象参数回灌",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "echo_query", `{}`)}},
+				{ToolCalls: []ToolCall{evalCall("c2", "echo_query", `{"q":"ok"}`)}},
+				{Content: "诊断完成：空对象已修正"},
+			},
+			WantTools: []string{"echo_query"}, WantStatus: "success", WantKeyword: "空对象",
+		},
+		{
+			Name: "连续参数错误达到上限失败",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "echo_query", `{}`)}},
+				{ToolCalls: []ToolCall{evalCall("c2", "query_failed_instances", `{}`)}},
+				{ToolCalls: []ToolCall{evalCall("c3", "query_worker_health", `{}`)}},
+				{ToolCalls: []ToolCall{evalCall("c4", "query_instance_detail", `{"q":"ok"}`)}},
+				{Content: "不应到达这里"},
+			},
+			WantTools: []string{}, WantStatus: "failed", WantKeyword: "",
+		},
+		{
+			Name: "中文答案含markdown格式",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "query_failed_instances", `{"q":"1h"}`)}},
+				{Content: "## 诊断完成\n\n- **根因**：无可用 Worker\n- **建议**：检查执行器"},
+			},
+			WantTools: []string{"query_failed_instances"}, WantStatus: "success", WantKeyword: "诊断完成",
+		},
+		{
+			Name: "最终答案含大量数字",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "query_failed_instances", `{"q":"1h"}`)}},
+				{Content: "诊断完成：" + strings.Repeat("实例12345 ", 50)},
+			},
+			WantTools: []string{"query_failed_instances"}, WantStatus: "success", WantKeyword: "诊断完成",
+		},
+		{
+			Name:      "首轮直接回答无需工具",
+			Responses: []ChatResponse{{Content: "诊断完成：无需查询，数据正常"}},
+			WantTools: []string{}, WantStatus: "success", WantKeyword: "无需查询",
+		},
+		{
+			Name: "混合成功失败后直接收敛",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{
+					evalCall("c1", "echo_query", `{}`),
+					evalCall("c2", "query_worker_health", `{"q":"all"}`),
+				}},
+				{Content: "诊断完成：部分成功已综合判断"},
+			},
+			WantTools: []string{"query_worker_health"}, WantStatus: "success", WantKeyword: "综合判断",
+		},
 	}
 }
 
-// TestEvaluationSuite 跑 20 条评测集，报告任务完成率与工具选择准确率。
+// TestEvaluationSuite 跑 40 条评测集，报告任务完成率与工具选择准确率。
 // 评测集来自开发中真实遇到的 badcase 回流，用于回归 Agent Loop 的关键分支。
 func TestEvaluationSuite(t *testing.T) {
 	cases := evalCases()
@@ -256,6 +444,7 @@ func TestEvaluationSuite(t *testing.T) {
 				evalTool{name: "query_instance_detail", calls: &calls},
 				evalTool{name: "echo_query", calls: &calls},
 				evalTool{name: "write_report", calls: &calls},
+				evalTool{name: "search_solutions", calls: &calls},
 			)
 			// 副作用工具：用 echoTool 的校验逻辑，但打 HasSideEffect 标记
 			rt := NewRuntime(NewMockProvider(tc.Responses...), tools, store, DefaultLoopConfig())

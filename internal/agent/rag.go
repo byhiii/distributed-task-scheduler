@@ -30,6 +30,20 @@ var DefaultKnowledge = []KnowledgeChunk{
 	{ID: "fix-08", Title: "Agent 终态列名写错", Content: "FinishRun 手写 map 用 tokens_completion 但数据库列是 tokens_comp，Error 1054 导致 run 永久 pending：显式声明 gorm column 并补真实 MySQL 集成测试。"},
 	{ID: "fix-09", Title: "Agent 异步任务 context 取消", Content: "HTTP 响应返回后 Gin 取消 request context，Agent 收到 context canceled 中断：异步 goroutine 必须用 context.Background()。"},
 	{ID: "fix-10", Title: "Agent mock 只走浅路径", Content: "MockProvider 默认无 tool_calls，Agent 一步收尾 steps 和 token 全为 0：默认 mock 内置完整诊断脚本并加回归断言。"},
+	// 以下为端到端压测与多轮审计中真实发现的 bug，均有 commit 可追溯。
+	{ID: "fix-11", Title: "UTF-8 字节截断导致中文写入失败", Content: "oneLine 用 s[:200] 按字节切中文，从汉字中间切断产生非法 UTF-8，MySQL 写 result_digest 报 Error 1366；mock 返回 ASCII 不触发，真实 LLM 返回中文必现：改为按 rune 截断。"},
+	{ID: "fix-12", Title: "终态写入列名与模型不一致", Content: "FinishRun 手写 map 用 tokens_completion，GORM 实际列是 tokens_comp，Error 1054 导致 run 永久停 pending：集成测试用 information_schema 断言列存在，堵住 fakeStore 覆盖不到的 SQL 路径。"},
+	{ID: "fix-13", Title: "看门狗自查释放锁时自死锁", Content: "看门狗自查发现实例终态后调 release，而 release 在 once.Do 里等 done，done 只能由该 goroutine 自己关闭，形成死锁闭环：拆分 releaseOnce（不等 done）与外部 release（等 done），自查路径调前者。"},
+	{ID: "fix-14", Title: "重试实例 ID 累加超出列长", Content: "重试 ID 用 %s-retry-%d 拼接，第二次重试变成 ...-retry-1-retry-2 超出 varchar(36)，Error 1406 导致重试永久失败：用正则剥离已有后缀，始终基于原始 ID 生成。"},
+	{ID: "fix-15", Title: "重试路径状态流转顺序颠倒", Content: "主路径先置 running+deadline 再下发，重试路径却先下发后流转：毫秒级上报时结果处理可能先于 deadline 登记，残留 deadline 被超时巡检误判 scheduler timeout：统一为先流转再下发。"},
+	{ID: "fix-16", Title: "实例终态后分布式锁泄漏", Content: "Worker 掉线批量清理绕过 finishInstance 不释放锁，看门狗无限续期导致该 job 永久不再调度：看门狗每轮自查实例状态，终态即自我释放，作为所有终态路径的统一兜底。"},
+	{ID: "fix-17", Title: "instanceID 跨 goroutine 数据竞争", Content: "看门狗 goroutine 读 instanceID 指针、主 goroutine 写，无同步产生 data race：用 sync.RWMutex 保护读写。"},
+	{ID: "fix-18", Title: "取消计数器缺失导致指标不变式失效", Content: "finished_total 在 finishInstance 无条件累加，switch 只有 success/failed 两分支，用户取消推高 finished 却无分子：新增 JobCanceledTotal 并补 case。"},
+	{ID: "fix-19", Title: "重试实例不计 JobTotal 破坏不变式", Content: "RetryTask 创建新实例下发不经过 executeJob，没有 JobTotal.Inc，失败时却增加 finished_total 导致 finished>total：创建成功后补记 JobTotal。"},
+	{ID: "fix-20", Title: "压测脚本进程拿不到 MySQL 密码", Content: "config.json 密码清空后，Q() 客户端函数有环境变量默认值能连，但启动 scheduler 时没 export 该变量，子进程读到空密码报 Access denied (using password: NO)：启动进程前统一 export。"},
+	{ID: "fix-21", Title: "压测重试ID与测试脚本路径问题", Content: "Windows cmd 执行器下带引号的绝对路径被重复拼接导致 python 无法打开脚本：改用无引号短路径；同时发现 id 列 varchar(36) 与重试ID累加冲突。"},
+	{ID: "fix-22", Title: "文档声称已修复但代码未改", Content: "README 称分布式锁持锁区间已覆盖到终态落库，但代码 defer releaseLock 仍在下发处：审计发现后真正把释放移到 finishInstance；教训是文档必须与代码一致。"},
+	{ID: "fix-23", Title: "评测集数量注释漂移", Content: "evalCases 注释写 10 条、实际已扩到 20 条，两处注释不一致：统一为真实条数；同类问题还有终态唯一入口的绝对化表述。"},
 }
 
 // RAGIndex 是内存向量索引。索引与查询必须用同一个 Provider（同模型），
@@ -124,6 +138,10 @@ type SearchSolutionsTool struct {
 	index *RAGIndex
 }
 
+// minRelevanceScore 是 RAG 检索的最低相关度阈值。
+// 低于此值的案例与当前故障无关，返回给 LLM 会误导诊断而非提供帮助。
+const minRelevanceScore = 0.35
+
 func NewSearchSolutionsTool(index *RAGIndex) *SearchSolutionsTool {
 	return &SearchSolutionsTool{index: index}
 }
@@ -156,9 +174,25 @@ func (t *SearchSolutionsTool) Execute(ctx context.Context, args map[string]any) 
 	if err != nil {
 		return "", err
 	}
+	// 未命中保护：低于阈值的案例与当前故障无关，返回给 LLM 会误导诊断。
+	// 实测库内查询 top1 相似度普遍 >0.5，库外无关查询 <0.35，故取 0.35。
 	var b strings.Builder
-	fmt.Fprintf(&b, "故障案例库检索「%s」，命中 %d 条：\n", symptom, len(results))
-	for i, r := range results {
+	matched := make([]RAGResult, 0, len(results))
+	for _, r := range results {
+		if r.Score >= minRelevanceScore {
+			matched = append(matched, r)
+		}
+	}
+	if len(matched) == 0 {
+		if len(results) == 0 {
+			return "故障案例库为空，无法检索。", nil
+		}
+		fmt.Fprintf(&b, "故障案例库检索「%s」，无匹配案例（最高相似度 %.3f < %.2f）。建议按现象直接分析，不要套用无关案例。",
+			symptom, results[0].Score, minRelevanceScore)
+		return b.String(), nil
+	}
+	fmt.Fprintf(&b, "故障案例库检索「%s」，命中 %d 条：\n", symptom, len(matched))
+	for i, r := range matched {
 		fmt.Fprintf(&b, "%d. [%s] %s（相似度 %.3f）\n   %s\n",
 			i+1, r.Chunk.ID, r.Chunk.Title, r.Score, oneLine(r.Chunk.Content))
 	}
