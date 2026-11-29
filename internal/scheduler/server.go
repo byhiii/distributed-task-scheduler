@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"regexp"
 	"time"
 
 	"distributed-task-scheduler/internal/api"
@@ -20,6 +21,10 @@ const (
 	// 巡检周期取超时的三分之一，保证连续 3 个心跳周期未收到消息才判定离线。
 	heartbeatTimeout = 10 * time.Second
 )
+
+// retryIDSuffixRegexp 匹配重试实例 ID 的 "-retry-N" 后缀，用于生成下一次重试 ID 时剥离，
+// 避免 ID 随重试次数累加而超出 job_instances.id 的 varchar(36) 长度。
+var retryIDSuffixRegexp = regexp.MustCompile(`(?:-retry-\d+)+$`)
 
 type Server struct {
 	api.UnimplementedSchedulerServiceServer
@@ -248,7 +253,11 @@ func (s *Server) RetryTask(instanceID string) {
 		return
 	}
 
-	newInstanceID := fmt.Sprintf("%s-retry-%d", instanceID, instance.RetryCount+1)
+	// 重试实例 ID 不能累加 "-retry-N"：原始 ID 约 22 字符，id 列是 varchar(36)，
+	// 第二次重试拼出 "...-retry-1-retry-2" 会超长（Error 1406）导致重试永久失败。
+	// 先剥掉已有重试后缀，始终用「原始 ID + 本次重试序号」。
+	baseID := retryIDSuffixRegexp.ReplaceAllString(instanceID, "")
+	newInstanceID := fmt.Sprintf("%s-retry-%d", baseID, instance.RetryCount+1)
 	newInstance := &model.JobInstance{
 		ID:         newInstanceID,
 		JobID:      job.ID,

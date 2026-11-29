@@ -162,3 +162,24 @@ func TestWatchdogSelfReleaseNoDeadlock(t *testing.T) {
 		t.Fatal("解锁未执行或执行多次")
 	}
 }
+
+// TestRetryIDDoesNotAccumulate 验证重试 ID 不会累加后缀。
+// id 列是 varchar(36)，原始 ID 约 22 字符；"...-retry-1-retry-2" 会超长，
+// 导致第二次重试永久失败（Error 1406 Data too long）。
+func TestRetryIDDoesNotAccumulate(t *testing.T) {
+	const original = "117-1795961220016538300"
+	for i, in := range []string{
+		original,
+		original + "-retry-1",
+		original + "-retry-1-retry-2",
+	} {
+		base := retryIDSuffixRegexp.ReplaceAllString(in, "")
+		if base != original {
+			t.Errorf("case %d: base = %q, want %q", i, base, original)
+		}
+		next := base + "-retry-" + string(rune('1'+i))
+		if len(next) > 36 {
+			t.Errorf("case %d: 重试 ID %q 长度 %d 超过 varchar(36)", i, next, len(next))
+		}
+	}
+}
