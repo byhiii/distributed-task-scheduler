@@ -455,6 +455,22 @@ Worker 端已用 `context.WithTimeout` 实现了进程级超时，正常情况�
 2. **手写 Agent Loop**：`messages → Chat → tool_calls → 执行 → observation 回灌`。终止条件：max_steps=20 + token 预算 + tool+args 去重（防死循环）+ 错误回灌上限。
 3. **工具带业务语义**：`query_failed_instances` / `query_worker_health` / `query_instance_detail` / `generate_diagnosis_report` / `search_solutions`。参数用 JSON Schema 校验，错误精确回灌字段名（如"hours 必须是正整数"）。
 4. **RAG 与诊断链条挂钩**：把 README 里的 10 个真实修复做成故障案例库，用 `Provider.Embed()` 构建内存向量索引，`search_solutions` 工具按故障现象做余弦相似度检索。诊断流程是"查失败实例 → 检索历史修复经验 → 落诊断报告"，RAG 不是装饰。**索引与查询用同一个 Provider**（同模型），并有维度守卫——同维度不同模型语义空间不同，维度校验通过也会检索失效。
+
+   **为什么不用向量库——5000×1024 实测**（`go test -bench`，CPU i9-12900H）：
+
+   | 指标 | 数值 |
+   |---|---|
+   | 全量余弦扫描 ns/op | **6,036,304 ns**（约 6.04 ms） |
+   | P50 | **6.018 ms** |
+   | P99 | **8.097 ms** |
+   | 内存 | 82,056 B/op，5 allocs/op |
+
+   5000 条 1024 维向量全量扫描 P99 仅 8ms，而 Milvus/HNSW 单次 gRPC 往返通常 2~5ms，加上序列化、网络与运维成本后没有量级优势——**这个规模下暴力扫描是正确选择**。语料涨到十万级再换向量库。
+
+   ```bash
+   go test ./internal/agent/ -run '^$' -bench BenchmarkVectorScan5000x1024 -benchtime=3s -benchmem
+   go test ./internal/agent/ -run TestVectorScanLatencyPercentiles -v
+   ```
 5. **MCP 兼容层**：`POST /mcp` 暴露 JSON-RPC 2.0 的 `initialize` / `tools/list` / `tools/call`，工具 schema 直接复用 ToolRegistry，不另起一套定义避免漂移。实现的是 MCP 的 Tools capability（能力发现 + 调用），不含 resources / prompts / stdio 传输。
 6. **决策两阶段落库**：LLM 响应先落 `agent_steps`（等确认），**收到确认前绝不执行工具**——堵住"工具执行了但决策没落库"的崩溃窗口。
 7. **连续前缀恢复**：唯一键用 `(run_id, call_id)`（LLM 一次响应可返回多个 tool_call）；恢复起点按 `step_index` **分组**判断整组是否全部成功，不是按行遍历、也不是 `max(step_index)`。
@@ -491,9 +507,9 @@ curl localhost:8080/api/v1/runs/1   # 观察 status 与 steps
 
 ### 评测集与回归测试
 
-`internal/agent/eval_test.go` 包含 10 条手工标注的评测样本（`TestEvaluationSuite`），覆盖：单次/多工具调用、参数错误自我修正、缺必填字段、非法 JSON、不存在的工具、死循环去重、直接回答、副作用幂等、连续错误达到上限。
+`internal/agent/eval_test.go` 包含 20 条手工标注的评测样本（`TestEvaluationSuite`），覆盖：单次/多工具调用、三轮工具链、参数错误/类型错误/null 回灌、缺必填字段、非法 JSON、不存在的工具、死循环去重、直接回答、副作用幂等与跨轮重复、混合成功失败、同工具并行不撞键、长中文答案、连续错误达到上限。
 
-实测结果：**任务完成率 100%，工具选择准确率 100%（9/9）**。
+实测结果：**任务完成率 100%，工具选择准确率 100%（21/21）**。
 
 ```bash
 go test ./internal/agent/... -run TestEvaluationSuite -v

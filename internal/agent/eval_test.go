@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -135,10 +136,109 @@ func evalCases() []evalCase {
 			},
 			WantTools: []string{}, WantStatus: "failed", WantKeyword: "",
 		},
+		{
+			Name: "三轮工具链收敛",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "query_failed_instances", `{"q":"1h"}`)}},
+				{ToolCalls: []ToolCall{evalCall("c2", "query_worker_health", `{"q":"all"}`)}},
+				{ToolCalls: []ToolCall{evalCall("c3", "query_instance_detail", `{"q":"inst-1"}`)}},
+				{Content: "诊断完成：三轮查询均正常"},
+			},
+			WantTools:  []string{"query_failed_instances", "query_worker_health", "query_instance_detail"},
+			WantStatus: "success", WantKeyword: "三轮",
+		},
+		{
+			Name: "空参数类型错误回灌",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "echo_query", `{"q":123}`)}},
+				{ToolCalls: []ToolCall{evalCall("c2", "echo_query", `{"q":"ok"}`)}},
+				{Content: "诊断完成：参数类型已修正"},
+			},
+			WantTools: []string{"echo_query"}, WantStatus: "success", WantKeyword: "类型",
+		},
+		{
+			Name: "null 参数回灌",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "echo_query", `null`)}},
+				{ToolCalls: []ToolCall{evalCall("c2", "echo_query", `{"q":"fixed"}`)}},
+				{Content: "诊断完成：null 已修正"},
+			},
+			WantTools: []string{"echo_query"}, WantStatus: "success", WantKeyword: "null",
+		},
+		{
+			Name: "多个同工具并行不撞键",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{
+					evalCall("c1", "query_instance_detail", `{"q":"a"}`),
+					evalCall("c2", "query_instance_detail", `{"q":"b"}`),
+				}},
+				{Content: "诊断完成：两个实例都已查"},
+			},
+			WantTools:  []string{"query_instance_detail", "query_instance_detail"},
+			WantStatus: "success", WantKeyword: "两个实例",
+		},
+		{
+			Name: "工具错误与成功混合",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{
+					evalCall("c1", "echo_query", `{}`),
+					evalCall("c2", "query_worker_health", `{"q":"all"}`),
+				}},
+				{Content: "诊断完成：部分工具失败但不影响结论"},
+			},
+			WantTools:  []string{"query_worker_health"},
+			WantStatus: "success", WantKeyword: "部分工具",
+		},
+		{
+			Name: "副作用工具跨轮重复调用",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "write_report", `{"q":"same"}`)}},
+				{ToolCalls: []ToolCall{evalCall("c2", "write_report", `{"q":"same"}`)}},
+				{Content: "诊断完成：报告只生成一次"},
+			},
+			WantTools: []string{"write_report"}, WantStatus: "success", WantKeyword: "一次",
+		},
+		{
+			Name: "先成功后收敛无冗余工具",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "query_worker_health", `{"q":"all"}`)}},
+				{Content: "诊断完成：Worker 全部在线"},
+			},
+			WantTools: []string{"query_worker_health"}, WantStatus: "success", WantKeyword: "在线",
+		},
+		{
+			Name: "格式错误后收敛",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{{ID: "c1", Name: "query_failed_instances", Arguments: json.RawMessage(`{"q":`)}}},
+				{ToolCalls: []ToolCall{evalCall("c2", "query_failed_instances", `{"q":"1h"}`)}},
+				{Content: "诊断完成：格式已修正"},
+			},
+			WantTools:  []string{"query_failed_instances"},
+			WantStatus: "success", WantKeyword: "格式",
+		},
+		{
+			Name: "长中文答案完成",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{evalCall("c1", "query_failed_instances", `{"q":"1h"}`)}},
+				{Content: "诊断完成：" + strings.Repeat("故障分析中文长文本", 30)},
+			},
+			WantTools:  []string{"query_failed_instances"},
+			WantStatus: "success", WantKeyword: "诊断完成",
+		},
+		{
+			Name: "连续格式错误达到上限失败",
+			Responses: []ChatResponse{
+				{ToolCalls: []ToolCall{{ID: "c1", Name: "query_failed_instances", Arguments: json.RawMessage(`not-json`)}}},
+				{ToolCalls: []ToolCall{{ID: "c2", Name: "query_failed_instances", Arguments: json.RawMessage(`not-json`)}}},
+				{ToolCalls: []ToolCall{{ID: "c3", Name: "query_failed_instances", Arguments: json.RawMessage(`not-json`)}}},
+				{Content: "不应到达这里"},
+			},
+			WantTools: []string{}, WantStatus: "failed", WantKeyword: "",
+		},
 	}
 }
 
-// TestEvaluationSuite 跑 10 条评测集，报告任务完成率与工具选择准确率。
+// TestEvaluationSuite 跑 20 条评测集，报告任务完成率与工具选择准确率。
 // 这是 JD 里"评测 / badcase 分析"的落地证据。
 func TestEvaluationSuite(t *testing.T) {
 	cases := evalCases()

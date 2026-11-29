@@ -225,3 +225,33 @@ mysql -uroot -p -D distributed_task_scheduler \
 且 `failed 0`。（205 略大于压测的 200，是因为采集窗口结束时仍有一次
 在飞调度被计入，属于统计窗口边界差异，不影响不变式成立。）
 
+
+## 7. RAG 检索基准（5000×1024 暴力扫描）
+
+**问题**：为什么这个规模不用 Milvus / HNSW 向量库？用实测数字回答。
+
+**环境**：12th Gen Intel Core i9-12900H，Windows/amd64，Go 1.26.1
+**方法**：`go test -bench`，固定种子生成 5000 个 1024 维 float32 向量，全量余弦 + top5 排序；
+P50/P99 用 200 次采样单独测量（预热 10 次）。
+
+| 指标 | 实测值 |
+|---|---|
+| ns/op | 6,036,304（约 6.04 ms） |
+| P50 | 6.018 ms |
+| P99 | 8.097 ms |
+| 内存 | 82,056 B/op |
+| 分配次数 | 5 allocs/op |
+
+**结论**：5000 条 1024 维全量扫描 P99 仅 8ms。Milvus/HNSW 单次 gRPC 往返通常 2~5ms，
+加上 embedding 序列化、网络传输与向量库运维成本，在这个规模下没有量级优势。
+语料涨到十万级（扫描 P99 约 160ms）时再引入向量库。
+
+**复现**：
+
+```bash
+go test ./internal/agent/ -run '^$' -bench BenchmarkVectorScan5000x1024 -benchtime=3s -benchmem
+go test ./internal/agent/ -run TestVectorScanLatencyPercentiles -v
+```
+
+**口径说明**：这里测的是纯向量扫描，不含 Embedding 网络 IO；
+端到端 RAG 延迟（含 Embedding）单独统计，两者不可混用。
