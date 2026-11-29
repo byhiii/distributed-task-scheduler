@@ -239,7 +239,7 @@ func evalCases() []evalCase {
 }
 
 // TestEvaluationSuite 跑 20 条评测集，报告任务完成率与工具选择准确率。
-// 这是 JD 里"评测 / badcase 分析"的落地证据。
+// 评测集来自开发中真实遇到的 badcase 回流，用于回归 Agent Loop 的关键分支。
 func TestEvaluationSuite(t *testing.T) {
 	cases := evalCases()
 	passed := 0

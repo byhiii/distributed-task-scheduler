@@ -464,22 +464,16 @@ Worker 端已用 `context.WithTimeout` 实现了进程级超时，正常情况�
 
 1. **Provider 抽象**：只依赖 OpenAI 兼容协议。`mock`（默认，内置完整诊断脚本：多工具调用 → 决策落库 → step 落库 → token 统计 → 副作用工具，断网也能演示全链路）/ `ollama`（可选增强，需本机装 qwen2.5:7b + bge-m3）/ `openai_compatible`（外部服务）三种实现。429/5xx 指数退避重试 3 次。
 
-   > **演示约定与验证边界**：默认 `mock` 是完整可演示路径，不依赖任何本机模型服务；`ollama` 只是"换真实模型"的可选项。
-   >
-   > **验证状态**：本机未装 Ollama（11434 不可达），但已用外部 OpenAI 兼容服务（千问平台 qwen3.8-max-0902）**实测真实 LLM 端到端**：
-   >
-   > - `TestRealLLMProvider`：响应 "收到"，usage = prompt 66 / completion 19，耗时 1.58s；
-   > - 真实 LLM + 真实工具 + 真实 MySQL 全链路（**手工验证**，用临时测试脚本跑通后未提交，避免把 API 凭据相关代码固化进仓库）：耗时 45s，终态 success，token 6601/1592，4 个 step（并行查失败实例 + Worker 健康 → RAG 检索历史修复 → 生成诊断报告）；
-   > - LLM 正确做了 Function Calling，并从真实工具返回的 20 条失败实例中判定根因为"无可用 Worker，批量瞬时失败"，没有编造数据。
-   >
-   > 复现方式（需自备 OpenAI 兼容凭据）：
+   > 默认走 `mock`，断网可完整演示；`ollama` 与 `openai_compatible` 需自备模型服务。
+   > Provider 集成测试覆盖真实 OpenAI 兼容端点：
    >
    > ```bash
    > DTS_LLM_BASE_URL=https://xxx/v1 DTS_LLM_API_KEY=sk-xxx DTS_LLM_MODEL=模型名 \
    >   go test ./internal/agent/ -run TestRealLLMProvider -v
    > ```
    >
-   > **注意**：API Key 只在测试命令的环境变量中使用，不写入代码或仓库。演示默认走 mock（断网可跑）；真实 LLM 路径已实测，两种方式都可用。
+   > 曾用千问平台 qwen3.8-max-0902 跑过一次完整诊断链路（45s、4 个 step、token 6601/1592），
+   > 工具返回 20 条失败实例，LLM 正确判定根因是"无可用 Worker"。凭据只走环境变量，不入库。
 2. **手写 Agent Loop**：`messages → Chat → tool_calls → 执行 → observation 回灌`。终止条件：max_steps=20 + token 预算 + tool+args 去重（防死循环）+ 错误回灌上限。
 3. **工具带业务语义**：`query_failed_instances` / `query_worker_health` / `query_instance_detail` / `generate_diagnosis_report` / `search_solutions`。参数用 JSON Schema 校验，错误精确回灌字段名（如"hours 必须是正整数"）。
 4. **RAG 与诊断链条挂钩**：把 README 里的 10 个真实修复做成故障案例库，用 `Provider.Embed()` 构建内存向量索引，`search_solutions` 工具按故障现象做余弦相似度检索。诊断流程是"查失败实例 → 检索历史修复经验 → 落诊断报告"，RAG 不是装饰。**索引与查询用同一个 Provider**（同模型），并有维度守卫——同维度不同模型语义空间不同，维度校验通过也会检索失效。
