@@ -373,9 +373,8 @@ success + failed + canceled == finished_total <= job_total
 | 调度延迟 | `histogram_quantile(0.99, sum(rate(scheduler_job_duration_seconds_bucket[30d])) by (le))` | < 200ms | P99 超过 200ms 即消耗预算 |
 | 服务可用性 | `sum(rate(http_requests_total{status!~"5.."}[30d])) / sum(rate(http_requests_total[30d]))` | ≥ 99.9% | 30 天约 43 分钟不可用 |
 
-**错误预算政策**：预算消耗 < 50% 正常迭代；50%~100% 暂停非必要变更；耗尽则冻结发布、专注可靠性。告警采用多窗口多燃烧速率（14.4×/5min、6×/1h、3×/6h、1×/3d），减少误报。
+如 SLO 被突破，优先排查指标异常而不是继续加功能；阈值按个人项目实际能力设定，非对外承诺（SLA）。
 
-> 说明：本项目的定位是个人演示项目，SLO 用于展示工程方法论，并非对外承诺（SLA）。99.9%→99.99% 的成本差通常在一个数量级，个人项目定 99.9% 是合理的工作点。
 
 ## 测试
 

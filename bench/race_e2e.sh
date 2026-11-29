@@ -96,10 +96,10 @@ curl -s http://localhost:8080/metrics | grep -E "^scheduler_(job_total|job_finis
 echo
 echo "=== 数据竞争检测（关键）==="
 if grep -q "WARNING: DATA RACE" /tmp/c_sched.log /tmp/c_w1.log /tmp/c_w2.log /tmp/c_w3.log 2>/dev/null; then
-  echo "  ❌ 检测到数据竞争:"
+  echo "  检测到数据竞争:"
   grep -A 30 "WARNING: DATA RACE" /tmp/c_sched.log /tmp/c_w*.log 2>/dev/null | head -50 | sed 's/^/    /'
 else
-  echo "  ✅ Scheduler + 3 个 Worker 全部无数据竞争"
+  echo "  Scheduler + 3 个 Worker 全部无数据竞争"
 fi
 
 echo
