@@ -72,7 +72,7 @@ type HeartbeatConfig struct {
 // AgentConfig Agent Runtime 的 LLM Provider 配置。
 // 默认走 mock（断网可跑），演示时切 ollama，开发时切 openai_compatible。
 type AgentConfig struct {
-	Provider   string `json:"provider"`    // mock / ollama / openai_compatible
+	Provider   string `json:"provider"` // mock / ollama / openai_compatible
 	BaseURL    string `json:"base_url"`
 	APIKey     string `json:"api_key"`
 	ChatModel  string `json:"chat_model"`
@@ -88,8 +88,8 @@ type SchedulerConfig struct {
 	HTTP      HTTPConfig      `json:"http"`
 	Heartbeat HeartbeatConfig `json:"heartbeat"`
 	// TimeoutScanInterval 超时巡检周期：Worker 假死时由它兜底判定任务超时
-	TimeoutScanInterval Duration `json:"timeout_scan_interval"`
-	Agent                AgentConfig `json:"agent"`
+	TimeoutScanInterval Duration    `json:"timeout_scan_interval"`
+	Agent               AgentConfig `json:"agent"`
 }
 
 // WorkerConfig 执行器的完整配置

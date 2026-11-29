@@ -9,11 +9,11 @@ import (
 // evalCase 是一条评测样本。真实项目应从历史 badcase 回流，这里用手工标注的
 // 典型场景覆盖 Agent Loop 的关键分支。
 type evalCase struct {
-	Name      string
-	Responses []ChatResponse // mock LLM 的脚本
-	WantTools []string       // 期望被调用的工具名（按顺序）
-	WantStatus string        // 期望终态
-	WantKeyword string       // 最终答案应包含的关键词
+	Name        string
+	Responses   []ChatResponse // mock LLM 的脚本
+	WantTools   []string       // 期望被调用的工具名（按顺序）
+	WantStatus  string         // 期望终态
+	WantKeyword string         // 最终答案应包含的关键词
 }
 
 // evalRegistry 用记录型工具统计调用了哪些工具。
@@ -60,7 +60,7 @@ func evalCases() []evalCase {
 				}},
 				{Content: "诊断完成：实例与 Worker 均正常"},
 			},
-			WantTools: []string{"query_failed_instances", "query_worker_health"},
+			WantTools:  []string{"query_failed_instances", "query_worker_health"},
 			WantStatus: "success", WantKeyword: "诊断完成",
 		},
 		{
@@ -70,7 +70,7 @@ func evalCases() []evalCase {
 				{ToolCalls: []ToolCall{evalCall("c2", "query_failed_instances", `{"q":"2h"}`)}},
 				{Content: "诊断完成：修正参数后成功"},
 			},
-			WantTools: []string{"query_failed_instances"},
+			WantTools:  []string{"query_failed_instances"},
 			WantStatus: "success", WantKeyword: "修正参数",
 		},
 		{
@@ -80,7 +80,7 @@ func evalCases() []evalCase {
 				{ToolCalls: []ToolCall{evalCall("c2", "query_instance_detail", `{"q":"inst-1"}`)}},
 				{Content: "诊断完成：已补全实例 ID"},
 			},
-			WantTools: []string{"query_instance_detail"},
+			WantTools:  []string{"query_instance_detail"},
 			WantStatus: "success", WantKeyword: "补全",
 		},
 		{
@@ -111,7 +111,7 @@ func evalCases() []evalCase {
 			WantTools: []string{"echo_query"}, WantStatus: "success", WantKeyword: "跳过",
 		},
 		{
-			Name: "直接回答无需工具",
+			Name:      "直接回答无需工具",
 			Responses: []ChatResponse{{Content: "最近一小时没有失败任务"}},
 			WantTools: []string{}, WantStatus: "success", WantKeyword: "没有失败",
 		},

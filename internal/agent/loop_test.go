@@ -9,13 +9,13 @@ import (
 
 // fakeStore 是内存版 RuntimeStore，让 Agent Loop 的测试无需 MySQL。
 type fakeStore struct {
-	run         *Run
-	decisions   map[int]ChatResponse
-	decisionErr error
-	steps       []Step
-	finished    bool
+	run          *Run
+	decisions    map[int]ChatResponse
+	decisionErr  error
+	steps        []Step
+	finished     bool
 	finishStatus string
-	cache       map[string]string
+	cache        map[string]string
 }
 
 func newFakeStore() *fakeStore {

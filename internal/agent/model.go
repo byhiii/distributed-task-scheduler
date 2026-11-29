@@ -42,11 +42,11 @@ func (Step) TableName() string { return "agent_steps" }
 // ToolResultCache 是工具层幂等键的落点。
 // 带副作用的工具执行前先查：命中直接返回，不重复产生外部调用。
 type ToolResultCache struct {
-	ID       uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
-	RunID    uint64    `gorm:"not null;index:idx_run_hash,unique" json:"run_id"`
-	ArgsHash string    `gorm:"size:64;not null;index:idx_run_hash,unique" json:"args_hash"`
-	Result   string    `gorm:"type:text" json:"result"`
-	Status   string    `gorm:"size:16;default:success" json:"status"`
+	ID        uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	RunID     uint64    `gorm:"not null;index:idx_run_hash,unique" json:"run_id"`
+	ArgsHash  string    `gorm:"size:64;not null;index:idx_run_hash,unique" json:"args_hash"`
+	Result    string    `gorm:"type:text" json:"result"`
+	Status    string    `gorm:"size:16;default:success" json:"status"`
 	CreatedAt time.Time `json:"created_at"`
 }
 

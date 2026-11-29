@@ -11,11 +11,11 @@ import (
 )
 
 const (
-	MaxSteps        = 20
-	DefaultBudget   = 100000 // 累计 token 预算，防止单 run 无限烧钱
-	FormatRetryMax  = 2
-	ParamRetryMax   = 1
-	TotalRetryMax   = 3
+	MaxSteps       = 20
+	DefaultBudget  = 100000 // 累计 token 预算，防止单 run 无限烧钱
+	FormatRetryMax = 2
+	ParamRetryMax  = 1
+	TotalRetryMax  = 3
 )
 
 // LoopConfig 配置 Agent Loop 的终止条件。

@@ -51,10 +51,10 @@ type oaiToolCall struct {
 }
 
 type oaiMessage struct {
-	Role      string       `json:"role"`
-	Content   string       `json:"content"`
-	ToolCalls []oaiToolCall `json:"tool_calls,omitempty"`
-	ToolCallID string      `json:"tool_call_id,omitempty"`
+	Role       string        `json:"role"`
+	Content    string        `json:"content"`
+	ToolCalls  []oaiToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string        `json:"tool_call_id,omitempty"`
 }
 
 type oaiChatRequest struct {
@@ -65,8 +65,8 @@ type oaiChatRequest struct {
 }
 
 type oaiTool struct {
-	Type     string           `json:"type"`
-	Function ToolSchema       `json:"function"`
+	Type     string     `json:"type"`
+	Function ToolSchema `json:"function"`
 }
 
 type oaiUsage struct {
