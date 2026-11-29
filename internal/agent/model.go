@@ -53,3 +53,15 @@ type ToolResultCache struct {
 }
 
 func (ToolResultCache) TableName() string { return "tool_result_cache" }
+
+// AgentReport 是诊断工具真正落库的报告。
+// 存在意义：让 generate_diagnosis_report 这个副作用工具有真实的持久化对象，
+// 从而使"同参数重复调用命中 tool_result_cache、不重复建报告"的幂等演示可验证。
+type AgentReport struct {
+	ID        uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	RunID     uint64    `gorm:"not null;index" json:"run_id"`
+	Summary   string    `gorm:"type:text;not null" json:"summary"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (AgentReport) TableName() string { return "agent_reports" }

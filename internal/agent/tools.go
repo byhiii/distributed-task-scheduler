@@ -71,7 +71,8 @@ func (r *ToolRegistry) ValidateAndExecute(ctx context.Context, call ToolCall, st
 		} else if hit {
 			return cached, nil
 		}
-		result, err := tool.Execute(ctx, args)
+		// 注入当前 run，供落库类工具（诊断报告）关联 run_id。
+		result, err := tool.Execute(withRunID(ctx, runID), args)
 		if err != nil {
 			return "", err
 		}
@@ -241,11 +242,27 @@ func (t *QueryInstanceDetailTool) Execute(ctx context.Context, args map[string]a
 		oneLine(inst.Output), oneLine(inst.Error)), nil
 }
 
-// --- 工具 4：生成诊断报告（副作用工具，走幂等缓存） ---
-type GenerateDiagnosisReportTool struct{}
+// runIDKey 用 context 传递当前 run，避免工具实例共享状态导致数据竞争。
+type runIDKeyType struct{}
 
-func NewGenerateDiagnosisReportTool() *GenerateDiagnosisReportTool {
-	return &GenerateDiagnosisReportTool{}
+func withRunID(ctx context.Context, id uint64) context.Context {
+	return context.WithValue(ctx, runIDKeyType{}, id)
+}
+
+func runIDFrom(ctx context.Context) uint64 {
+	id, _ := ctx.Value(runIDKeyType{}).(uint64)
+	return id
+}
+
+// --- 工具 4：生成诊断报告（副作用工具，走幂等缓存） ---
+// 报告真正落库到 agent_reports，run_id 由 context 注入。
+// 这样 tool_result_cache 缓存的是"已创建的报告 ID"，幂等演示有真实对象可验证。
+type GenerateDiagnosisReportTool struct {
+	db *gorm.DB
+}
+
+func NewGenerateDiagnosisReportTool(db *gorm.DB) *GenerateDiagnosisReportTool {
+	return &GenerateDiagnosisReportTool{db: db}
 }
 
 func (t *GenerateDiagnosisReportTool) Name() string { return "generate_diagnosis_report" }
@@ -264,7 +281,15 @@ func (t *GenerateDiagnosisReportTool) Validate(args map[string]any) error {
 }
 func (t *GenerateDiagnosisReportTool) Execute(ctx context.Context, args map[string]any) (string, error) {
 	summary, _ := strArg(args, "summary")
-	return "报告已生成: " + summary, nil
+	if t.db == nil {
+		return "", fmt.Errorf("诊断报告工具未配置数据库")
+	}
+	runID := runIDFrom(ctx)
+	report := AgentReport{RunID: runID, Summary: summary}
+	if err := t.db.WithContext(ctx).Create(&report).Error; err != nil {
+		return "", fmt.Errorf("落库诊断报告失败: %w", err)
+	}
+	return fmt.Sprintf("报告已落库: id=%d run_id=%d summary=%s", report.ID, runID, summary), nil
 }
 
 func oneLine(s string) string {

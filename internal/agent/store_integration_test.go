@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"context"
+	"encoding/json"
 	"os"
 	"testing"
 
@@ -86,4 +88,59 @@ func TestFinishRunAgainstMySQL(t *testing.T) {
 	if err != nil || ok2 {
 		t.Fatalf("终态 CAS 失效: ok=%v err=%v", ok2, err)
 	}
+}
+
+// TestDiagnosisReportIdempotency 验证 generate_diagnosis_report 真的落库且幂等。
+// 两次相同 summary 经 ToolRegistry 执行，agent_reports 应只有一行，
+// 第二次命中 tool_result_cache 不再 insert。这是"工具层幂等"的真实回归测试，
+// 区别于 loop_test.go 里用假 reportTool 的流程测试。
+func TestDiagnosisReportIdempotency(t *testing.T) {
+	dsn := os.Getenv("DTS_TEST_MYSQL_DSN")
+	if dsn == "" {
+		dsn = "root:123456@tcp(127.0.0.1:3306)/distributed_task_scheduler?charset=utf8mb4&parseTime=True&loc=Local"
+	}
+	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Skipf("本地 MySQL 不可用: %v", err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil || sqlDB.Ping() != nil {
+		t.Skip("MySQL 不可达，跳过真实幂等测试")
+	}
+	store := NewStore(db)
+	if err := store.AutoMigrate(); err != nil {
+		t.Fatalf("迁移失败: %v", err)
+	}
+
+	// 建一个独立 run 作为幂等命名空间，避免与既有数据冲突。
+	run := Run{Goal: "幂等测试", Status: "running", ResumeFrom: 1}
+	if err := db.Create(&run).Error; err != nil {
+		t.Fatal(err)
+	}
+	defer db.Where("run_id = ?", run.ID).Delete(&AgentReport{})
+
+	tools := NewToolRegistry(NewGenerateDiagnosisReportTool(db))
+	call := ToolCall{ID: "c1", Name: "generate_diagnosis_report", Arguments: json.RawMessage(`{"summary":"测试诊断根因"}`)}
+	ctx := context.Background()
+
+	first, err := tools.ValidateAndExecute(ctx, call, store, run.ID)
+	if err != nil {
+		t.Fatalf("首次执行失败: %v", err)
+	}
+	second, err := tools.ValidateAndExecute(ctx, call, store, run.ID)
+	if err != nil {
+		t.Fatalf("二次执行失败: %v", err)
+	}
+	if first != second {
+		t.Fatalf("幂等失效: 首次=%q 二次=%q", first, second)
+	}
+
+	var count int64
+	if err := db.Model(&AgentReport{}).Where("run_id = ?", run.ID).Count(&count).Error; err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("agent_reports 应只有 1 行，实际 %d 行", count)
+	}
+	t.Logf("幂等验证通过: 两次调用返回相同结果，agent_reports 仅 1 行 (%s)", first)
 }

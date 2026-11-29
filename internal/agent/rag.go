@@ -163,6 +163,10 @@ func (t *SearchSolutionsTool) Execute(ctx context.Context, args map[string]any) 
 			topK = int(n)
 		}
 	}
+	// 上限守卫：LLM 可能传 top_k=999 想"看全部"，但检索 topK 过大会稀释结果。
+	if topK > 10 {
+		topK = 10
+	}
 	results, err := t.index.Search(ctx, symptom, topK)
 	if err != nil {
 		return "", err

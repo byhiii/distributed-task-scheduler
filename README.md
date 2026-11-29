@@ -495,7 +495,7 @@ Worker 端已用 `context.WithTimeout` 实现了进程级超时，正常情况�
 5. **MCP 兼容层**：`POST /mcp` 暴露 JSON-RPC 2.0 的 `initialize` / `tools/list` / `tools/call`，工具 schema 直接复用 ToolRegistry，不另起一套定义避免漂移。实现的是 MCP 的 Tools capability（能力发现 + 调用），不含 resources / prompts / stdio 传输。
 6. **决策两阶段落库**：LLM 响应先落 `agent_steps`（等确认），**收到确认前绝不执行工具**——堵住"工具执行了但决策没落库"的崩溃窗口。
 7. **连续前缀恢复**：唯一键用 `(run_id, call_id)`（LLM 一次响应可返回多个 tool_call）；恢复起点按 `step_index` **分组**判断整组是否全部成功，不是按行遍历、也不是 `max(step_index)`。
-8. **工具层幂等**：带副作用的工具用 `args_hash` 查 `tool_result_cache`，命中直接返回，不重复产生外部调用。MCP 无状态调用用保留 runID=0 做幂等命名空间。
+8. **工具层幂等**：带副作用的工具用 `args_hash` 查 `tool_result_cache`，命中直接返回，不重复产生外部调用。`generate_diagnosis_report` 真正把报告 `INSERT` 进 `agent_reports`（带 `run_id`），所以同 summary 重复调用不重复建报告是可验证的——`TestDiagnosisReportIdempotency` 用真实 MySQL 断言两次调用后表里只有一行。MCP 无状态调用用保留 runID=0 做幂等命名空间。
 
 ### HTTP API
 
@@ -589,9 +589,13 @@ fakeStore 的单元测试覆盖不到 SQL 列名错误，所以补了真实数�
 
 这些是当前实现的真实约束：
 
-1. **单 Worker 上任务串行执行**：Worker 的 `receiveLoop` 同步调用 `runTask`，
-   任务执行期间不回到 `stream.Recv()`，因此执行中的**取消指令会排在接收队列里读不到**——
-   只有尚未开始执行的任务能被取消。
+1. **单 Worker 上任务串行执行**：Worker 的 `receiveLoop`（`internal/worker/client.go` 的
+   `case *api.SchedulerMessage_Task: c.runTask(...)`）**同步调用** `runTask`，
+   任务执行期间接收循环被占住，不回到 `stream.Recv()`，同一个 switch 里的
+   `case *api.SchedulerMessage_TaskCancel: c.cancelTask(...)` 分支根本轮不到——
+   因此执行中的**取消指令会排在接收队列里读不到**，只有尚未开始执行的任务能被取消。
+   `TaskCancel` 消息、`cancelTask()`、`syscall.Kill(-pid, SIGKILL)` 这套机制是齐的，
+   但主路径走不到执行中的任务——这是**已知限制，不是已实现能力**。
    执行维度的并发能力目前依赖多 Worker 水平扩展。
    原因是 gRPC 的 `stream.Send` 不支持并发调用，而心跳 goroutine 已在持续发送；
    要做到真正的并发执行需把 Worker 改成**接收 / 执行 / 发送三段式**（单一发送方 goroutine + 队列）。

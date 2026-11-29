@@ -102,7 +102,7 @@ func main() {
 		agent.NewQueryFailedInstancesTool(jobInstanceRepo),
 		agent.NewQueryWorkerHealthTool(database.DB),
 		agent.NewQueryInstanceDetailTool(jobInstanceRepo),
-		agent.NewGenerateDiagnosisReportTool(),
+		agent.NewGenerateDiagnosisReportTool(database.DB),
 	}
 	if ragIndex != nil {
 		toolList = append(toolList, agent.NewSearchSolutionsTool(ragIndex))

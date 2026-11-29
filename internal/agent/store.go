@@ -41,9 +41,9 @@ type Store struct {
 
 func NewStore(db *gorm.DB) *Store { return &Store{db: db} }
 
-// AutoMigrate 迁移 Agent 运行时的三张表。
+// AutoMigrate 迁移 Agent 运行时的四张表（Run/Step/缓存/诊断报告）。
 func (s *Store) AutoMigrate() error {
-	return s.db.AutoMigrate(&Run{}, &Step{}, &ToolResultCache{})
+	return s.db.AutoMigrate(&Run{}, &Step{}, &ToolResultCache{}, &AgentReport{})
 }
 
 // ListUnfinished 返回所有未终结的 run，供控制面重启后恢复。
