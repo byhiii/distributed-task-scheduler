@@ -2,7 +2,9 @@ package scheduler
 
 import (
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // TestInstanceLocks_RegisteredAndReleased 验证 job 级锁的生命周期契约：
@@ -95,5 +97,68 @@ func TestInstanceLocks_ConcurrentFinish(t *testing.T) {
 	defer mu.Unlock()
 	if called != 1 {
 		t.Fatalf("并发终态下释放次数: got %d want 1", called)
+	}
+}
+
+// TestIsTerminal 验证终态判定覆盖所有实例状态。
+// 看门狗依赖此判定自查——漏判任何终态都会导致锁泄漏（任务永久不再调度）。
+func TestIsTerminal(t *testing.T) {
+	terminal := []string{"success", "failed", "canceled", "timeout"}
+	nonTerminal := []string{"pending", "running", "", "unknown"}
+	for _, s := range terminal {
+		if !isTerminal(s) {
+			t.Errorf("%q 应判为终态", s)
+		}
+	}
+	for _, s := range nonTerminal {
+		if isTerminal(s) {
+			t.Errorf("%q 不应判为终态", s)
+		}
+	}
+}
+
+// TestWatchdogSelfReleaseNoDeadlock 验证看门狗自查释放不会自锁。
+//
+// 曾有 bug：release 在 once.Do 里执行 <-done，而 done 只能由看门狗自己的
+// defer 关闭；看门狗自查时调 release → 等自己退出 → 死锁闭环。
+// 修复后自查路径调 releaseOnce（只 close(stop)+解锁，不等 done）。
+func TestWatchdogSelfReleaseNoDeadlock(t *testing.T) {
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	var once sync.Once
+	var unlocked int32
+
+	releaseOnce := func() {
+		once.Do(func() {
+			close(stop)
+			atomic.AddInt32(&unlocked, 1)
+		})
+	}
+
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(2 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ticker.C:
+				// 模拟看门狗自查发现终态：在自身 goroutine 内释放
+				releaseOnce() // 不等 done，否则死锁
+				return
+			}
+		}
+	}()
+
+	select {
+	case <-done:
+		// 正常退出，无死锁
+	case <-time.After(2 * time.Second):
+		t.Fatal("看门狗自查释放发生死锁（2s 未退出）")
+	}
+
+	if atomic.LoadInt32(&unlocked) != 1 {
+		t.Fatal("解锁未执行或执行多次")
 	}
 }

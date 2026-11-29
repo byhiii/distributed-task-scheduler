@@ -30,6 +30,13 @@ var (
 		Help: "失败的任务总数",
 	})
 
+	// JobCanceledTotal 被用户取消的任务实例数。
+	// 不变式 success + failed + canceled == finished_total 依赖此计数器。
+	JobCanceledTotal = promauto.NewCounter(prometheus.CounterOpts{
+		Name: "scheduler_job_canceled_total",
+		Help: "被用户取消的任务总数",
+	})
+
 	// WorkerOnlineCount 当前在线的 Worker 数量
 	WorkerOnlineCount = promauto.NewGauge(prometheus.GaugeOpts{
 		Name: "scheduler_worker_online_count",

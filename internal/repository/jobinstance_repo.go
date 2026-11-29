@@ -30,7 +30,7 @@ func (r *JobInstanceRepo) UpdateJobInstance(instanceID, status, output, errMsg s
 	}).Error
 }
 
-// FinishJobInstance 把实例从"未终结态"（pending 或 running）流转到终态。
+// UpdateJobInstanceStatus 把实例从指定状态（from）流转到目标状态（to）。
 // 并发上报与超时巡检同时到达时，只有第一个能改成功；返回 false 表示状态
 // 已被其他路径改过，调用方不应再计入指标或触发重试。
 func (r *JobInstanceRepo) UpdateJobInstanceStatus(instanceID, from, to, errMsg string) (bool, error) {

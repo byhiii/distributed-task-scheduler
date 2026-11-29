@@ -38,12 +38,18 @@ cron 回调只捕获 jobID，每次触发时重新读取数据库，使修改立
 
 **修复**：持锁区间改为覆盖「下发 → 终态落库」的完整过程，并引入看门狗按 3 秒周期续期。
 
-具体实现：`executeJob` 拿到锁并创建实例后，不再 `defer` 释放，而是把释放函数按
-`instanceID` 登记到 `instanceLocks` 注册表；终态由 `finishInstance` 统一落库，
-它在 CAS 成功后取出并调用释放函数。结果上报、超时巡检、用户取消三条终态路径
-都收敛到 `finishInstance`，所以锁一定在任务真正终结后才释放。
-未走到实例创建的早退路径由 `defer` 兜底释放，避免锁滞留到 TTL 过期。
-`TestInstanceLocks_RegisteredAndReleased` 与 `_ConcurrentFinish` 验证登记/释放契约。
+具体实现是**双保险**：
+
+1. `executeJob` 拿到锁并创建实例后，不再 `defer` 释放，而是把释放函数按
+   `instanceID` 登记到 `instanceLocks` 注册表；`finishInstance` 在 CAS 成功后
+   取出并调用释放函数（快速路径，无需等下一轮看门狗）；
+2. **看门狗每轮续期前自查实例状态**，发现已终结就自我释放——这是防泄漏的最后防线。
+   因为终态写入有多条路径（结果上报、超时、取消、Worker 掉线批量清理、孤儿收敛、
+   重试失败），要求每条都记得调释放太脆弱（实际就漏过掉线路径）。把释放责任
+   收敛到看门狗，新增终态路径也不会漏。查询 DB 出错时保守继续续期，宁可多锁不误放。
+
+未走到实例创建的早退路径由 `defer` 兜底释放。`TestInstanceLocks_*` 与 `TestIsTerminal`
+验证登记/释放契约与终态判定覆盖。
 
 `SETNX` 的过期时间只能设置一次，持锁超过 TTL 后锁会被 Redis 自动删除而持锁方并不知情，
 必须靠续期维持互斥；续期发现锁已被他人持有时显式告警。
@@ -58,8 +64,8 @@ cron 回调只捕获 jobID，每次触发时重新读取数据库，使修改立
 **结果被静默丢弃，实例永久停留在 running**。
 
 **修复**：状态流转提前到下发之前（下发前 Worker 未收到消息，不可能产生上报）；
-所有终态流转收敛到 `finishInstance` 单一入口，用 CAS（仅当仍处于未终结态时方可写入）
-保证结果上报、超时巡检、用户取消三条路径互斥。
+主终态流转收敛到 `finishInstance`，用 CAS（仅当仍处于未终结态时方可写入）
+保证结果上报、超时巡检、用户取消三条路径互斥；Worker 掉线批量清理等路径显式补记指标。
 
 ### 4. 超时监控只改数据库，进程继续运行
 
@@ -83,7 +89,7 @@ cron 回调只捕获 jobID，每次触发时重新读取数据库，使修改立
 下发次数记在下发时、成功/失败记在结果上报时。下发了却没有任何终态的实例
 （通道满、超时判定、Worker 掉线清理）让 `total` 与 `success + failed` 持续偏离。
 
-**修复**：新增 `scheduler_job_finished_total`，全部终态结算统一在 `finishInstance` 中完成，
+**修复**：新增 `scheduler_job_finished_total`，主终态路径在 `finishInstance` 中统一结算（Worker 掉线批量清理等路径显式补记），
 满足不变式 `success + failed + canceled == finished_total`。
 
 ### 7. Worker 掉线后不再恢复
@@ -324,14 +330,18 @@ pending ──▶ running ──┬──▶ success
 | `scheduler_job_finished_total` | Counter | 已写入终态的实例总数 |
 | `scheduler_job_success_total` | Counter | 成功完成的任务数 |
 | `scheduler_job_failed_total` | Counter | 判定失败的任务数 |
+| `scheduler_job_canceled_total` | Counter | 被用户取消的任务数 |
 | `scheduler_worker_online_count` | Gauge | 当前在线 Worker 数 |
 | `scheduler_job_duration_seconds` | Histogram | 任务从实例创建到落终态的耗时分布 |
 
-指标口径满足以下不变式（`finishInstance` 是唯一结算入口）：
+指标口径满足以下不变式：
 
 ```
 success + failed + canceled == finished_total <= job_total
 ```
+
+主终态路径在 `finishInstance` 统一结算。Worker 掉线批量清理走批量更新，
+显式补记 `finished_total` 与 `failed_total` 以保持口径一致。
 
 ### Agent Runtime 指标
 
@@ -454,7 +464,7 @@ Worker 端已用 `context.WithTimeout` 实现了进程级超时，正常情况�
    > **验证状态**：本机未装 Ollama（11434 不可达），但已用外部 OpenAI 兼容服务（千问平台 qwen3.8-max-0902）**实测真实 LLM 端到端**：
    >
    > - `TestRealLLMProvider`：响应 "收到"，usage = prompt 66 / completion 19，耗时 1.58s；
-   > - 真实 LLM + 真实工具 + 真实 MySQL 全链路：耗时 45s，终态 success，token 6601/1592，4 个 step（并行查失败实例 + Worker 健康 → RAG 检索历史修复 → 生成诊断报告）；
+   > - 真实 LLM + 真实工具 + 真实 MySQL 全链路（**手工验证**，用临时测试脚本跑通后未提交，避免把 API 凭据相关代码固化进仓库）：耗时 45s，终态 success，token 6601/1592，4 个 step（并行查失败实例 + Worker 健康 → RAG 检索历史修复 → 生成诊断报告）；
    > - LLM 正确做了 Function Calling，并从真实工具返回的 20 条失败实例中判定根因为"无可用 Worker，批量瞬时失败"，没有编造数据。
    >
    > 复现方式（需自备 OpenAI 兼容凭据）：
@@ -522,7 +532,7 @@ curl localhost:8080/api/v1/runs/1   # 观察 status 与 steps
 
 `internal/agent/eval_test.go` 包含 20 条手工标注的评测样本（`TestEvaluationSuite`），覆盖：单次/多工具调用、三轮工具链、参数错误/类型错误/null 回灌、缺必填字段、非法 JSON、不存在的工具、死循环去重、直接回答、副作用幂等与跨轮重复、混合成功失败、同工具并行不撞键、长中文答案、连续错误达到上限。
 
-实测结果：**任务完成率 100%，工具选择准确率 100%（21/21）**。
+实测结果：**任务完成率 100%（20/20），工具调用准确率 100%（21 次工具调用全部命中期望工具）**。
 
 ```bash
 go test ./internal/agent/... -run TestEvaluationSuite -v
@@ -600,4 +610,5 @@ fakeStore 的单元测试覆盖不到 SQL 列名错误，所以补了真实数�
 - [x] Agent：MCP 兼容工具层（已实现 tools/list + tools/call）
 - [ ] Agent：外部副作用 pending 状态机
 - [ ] Agent：三段式 Worker，支持执行中取消
-- [ ] Agent：20 条 badcase 评测集与成本报告
+- [x] Agent：20 条 badcase 评测集（已完成，100% 完成率）
+- [ ] Agent：token 成本量化报告与 recall@5 标注

@@ -8,7 +8,7 @@
 |------|------|
 | 运行环境 | WSL2 (Ubuntu 24.04)，内核 6.18.33.1 |
 | CPU | 见 `nproc`（Windows 宿主机） |
-| Go | 1.25.0 linux/amd64 |
+| Go | 1.25.0 linux/amd64（早期压测时的版本；当前仓库 go.mod 已升至 1.26.0，压测结论不受影响） |
 | MySQL | 8.0.46 |
 | Redis | 7.0.15 |
 | 部署形态 | 单机：1 × Scheduler + 3 × Worker（同机不同进程） |
@@ -123,7 +123,7 @@ bash bench/race_e2e.sh
 
 ## 4. 指标一致性
 
-指标口径满足以下不变式（`finishInstance` 是唯一的终态结算入口）：
+指标口径满足以下不变式（主路径由 `finishInstance` 统一结算，Worker 掉线批量清理显式补记）：
 
 ```
 success + failed + canceled == finished_total <= job_total

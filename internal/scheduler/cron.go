@@ -247,14 +247,15 @@ func (s *JobScheduler) executeJob(jobID uint) {
 	// 持锁覆盖"下发 → 任务终态落库"的完整区间。
 	//
 	// 关键：不能在 executeJob 返回时 defer 释放——那时任务刚下发、远未执行完。
-	// 释放函数按 instanceID 登记，由 finishInstance 在终态真正落库后调用。
-	// 任务 Downstream 的终态有三条路径（结果上报 / 超时巡检 / 用户取消），
-	// 它们都收敛到 finishInstance，因此锁一定会在实例终结时释放。
-	releaseLock := s.startLockWatchdog(ctx, lockKey, lockValue)
+	// 释放函数按 instanceID 登记，由看门狗自查 + finishInstance 主动释放双保险。
+	// 看门狗每轮自查实例状态，即使某条终态路径忘了主动释放也不会泄漏。
+	// instanceID 在实例创建后才确定，这里先传空串，看门狗会跳过自查直到赋值。
+	var instanceID string
+	var idMu sync.RWMutex // 保护 instanceID：看门狗 goroutine 会读，这里写
+	releaseLock := s.startLockWatchdog(ctx, lockKey, lockValue, &instanceID, &idMu)
 	lockedReleased := false
 	defer func() {
-		// 兜底：实例还没创建、或没有可用 Worker 等早退路径，锁未被登记，
-		// 必须在这里释放，避免锁滞留到 TTL 到期。
+		// 兜底：实例还没创建等早退路径，锁未被登记，必须释放避免滞留到 TTL。
 		if !lockedReleased {
 			releaseLock()
 		}
@@ -262,7 +263,9 @@ func (s *JobScheduler) executeJob(jobID uint) {
 
 	metrics.JobTotal.Inc()
 
-	instanceID := fmt.Sprintf("%d-%d", job.ID, time.Now().UnixNano())
+	idMu.Lock()
+	instanceID = fmt.Sprintf("%d-%d", job.ID, time.Now().UnixNano())
+	idMu.Unlock()
 	instance := &model.JobInstance{
 		ID:        instanceID,
 		JobID:     job.ID,
@@ -326,10 +329,29 @@ func (s *JobScheduler) executeJob(jobID uint) {
 }
 
 // startLockWatchdog 启动续期协程，返回一个幂等的释放函数。
-// 释放函数会先停掉看门狗再删锁，避免"删锁之后看门狗又把锁续回来"。
-func (s *JobScheduler) startLockWatchdog(ctx context.Context, key, value string) func() {
+//
+// 关键设计：看门狗每轮续期前**自查实例状态**，发现实例已终结就自我释放。
+// 这是防止锁泄漏的最后防线——终态写入有多条路径（结果上报、超时、取消、
+// Worker 掉线批量清理、孤儿收敛、重试失败），要求每条路径都记得调用释放
+// 太脆弱（实际就漏过）。把释放责任收敛到看门狗自己，新增终态路径也不会漏。
+//
+// 查询出错时保守继续续期：宁可多锁一会儿（最坏等 TTL 过期），
+// 也不能误释放导致同一任务并发执行。
+func (s *JobScheduler) startLockWatchdog(ctx context.Context, key, value string, instanceID *string, idMu *sync.RWMutex) func() {
 	stop := make(chan struct{})
 	done := make(chan struct{})
+	var once sync.Once
+
+	// releaseOnce 只做「停看门狗 + 删 Redis 锁」，**绝不等 done**。
+	// 这样看门狗在自己的 goroutine 里调用它也不会自锁。
+	releaseOnce := func() {
+		once.Do(func() {
+			close(stop)
+			if _, err := lock.UnLock(ctx, key, value); err != nil {
+				zap.L().Error("释放分布式锁失败", zap.String("key", key), zap.Error(err))
+			}
+		})
+	}
 
 	go func() {
 		defer close(done)
@@ -341,30 +363,70 @@ func (s *JobScheduler) startLockWatchdog(ctx context.Context, key, value string)
 			case <-stop:
 				return
 			case <-ticker.C:
+				// 自查：实例已终结 → 自我释放（覆盖所有绕过 finishInstance 的路径）
+				idMu.RLock()
+				id := *instanceID
+				idMu.RUnlock()
+				if id != "" {
+					inst, err := s.jobInstanceRepo.FindInstanceByInstanceID(id)
+					if err == nil && inst != nil && isTerminal(inst.Status) {
+						zap.L().Info("看门狗发现实例已终结，自我释放锁",
+							zap.String("instance_id", id), zap.String("status", inst.Status))
+						s.forgetInstanceLock(id)
+						releaseOnce() // 不等 done，避免自锁
+						return
+					}
+					if err != nil {
+						zap.L().Warn("看门狗查询实例状态失败，继续续期",
+							zap.String("instance_id", id), zap.Error(err))
+					}
+				}
+				// id 为空（实例还没创建）时仍要续期，否则 CreateJobInstance
+				// 若耗时超过 lockTTL，锁会被别人抢走。
+
 				ok, err := lock.Renew(ctx, key, value, lockTTL)
 				if err != nil {
 					zap.L().Error("分布式锁续期异常", zap.String("key", key), zap.Error(err))
 					continue
 				}
 				if !ok {
-					// 锁已不属于自己：说明本进程曾被长时间挂起且 TTL 已过，
-					// 此时可能已有其他实例在跑同一任务，必须显式告警而不是静默继续。
+					// 锁已不属于自己：本进程曾被长时间挂起且 TTL 已过，
+					// 可能已有其他实例在跑同一任务，必须显式告警而不是静默继续。
 					zap.L().Error("分布式锁已丢失，互斥保护失效", zap.String("key", key))
+					idMu.RLock()
+					lostID := *instanceID
+					idMu.RUnlock()
+					if lostID != "" {
+						s.forgetInstanceLock(lostID)
+					}
 					return
 				}
 			}
 		}
 	}()
 
-	var once sync.Once
+	// 外部调用：释放锁后等看门狗 goroutine 真正退出。
+	// 不能在 once.Do 里等 done——看门狗自查路径也进 once.Do，会自锁。
 	return func() {
-		once.Do(func() {
-			close(stop)
-			<-done
-			if _, err := lock.UnLock(ctx, key, value); err != nil {
-				zap.L().Error("释放分布式锁失败", zap.String("key", key), zap.Error(err))
-			}
-		})
+		releaseOnce()
+		<-done
+	}
+}
+
+// forgetInstanceLock 从注册表移除实例的释放函数，避免表项随任务数线性增长。
+func (s *JobScheduler) forgetInstanceLock(instanceID string) {
+	s.mu.Lock()
+	delete(s.instanceLocks, instanceID)
+	s.mu.Unlock()
+}
+
+// isTerminal 判断实例状态是否为终态。
+func isTerminal(status string) bool {
+	switch status {
+	case "success", "failed", "canceled", "timeout":
+		return true
+	default:
+		return false
 	}
 }
 
@@ -380,11 +442,12 @@ func (s *JobScheduler) clearDeadline(instanceID string) {
 	s.mu.Unlock()
 }
 
-// finishInstance 是所有终态流转的唯一入口。
+// finishInstance 是主终态流转入口。
 //
 // 用 CAS（仅当仍为 running 时方可写入终态）保证并发路径互斥：结果上报、
 // 超时巡检、用户取消可能同时到达，只有第一个能成功，从而避免"已完成的任务
 // 被超时巡检改写成失败"以及指标重复计数。
+// Worker 掉线批量清理等路径绕过此函数，需显式补记指标并依赖看门狗自查释放锁。
 //
 // 指标口径统一在这里结算，保证 success + failed + canceled 恰好等于
 // finished_total，且 finished_total 不会超过 job_total。
@@ -417,6 +480,11 @@ func (s *JobScheduler) finishInstance(instanceID, status, errMsg string) (bool, 
 	case "success":
 		metrics.JobSuccessTotal.Inc()
 	case "failed":
+		metrics.JobFailedTotal.Inc()
+	case "canceled":
+		metrics.JobCanceledTotal.Inc()
+	case "timeout":
+		// 超时判定统一以 failed 落库，此处仅防御未来扩展
 		metrics.JobFailedTotal.Inc()
 	}
 	return true, nil
@@ -458,8 +526,6 @@ func (s *JobScheduler) checkTimeouts() {
 			continue
 		}
 
-		// CAS：只有仍处于 running 才能改成 failed。
-		// 否则会与"结果上报恰好此刻到达"竞争，把已成功完成的任务改写成失败。
 		// CAS：只有仍处于 running 才能改成 failed。
 		// 否则会与"结果上报恰好此刻到达"竞争，把已成功完成的任务改写成失败。
 		finished, err := s.finishInstance(instanceID, "failed", "scheduler timeout: no result received")

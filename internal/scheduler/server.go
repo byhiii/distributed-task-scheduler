@@ -261,6 +261,9 @@ func (s *Server) RetryTask(instanceID string) {
 		zap.L().Error("创建重试实例失败", zap.Error(err))
 		return
 	}
+	// 重试实例也是一次下发，必须计入 JobTotal，否则失败时
+	// Finished+Failed 会让 finished_total > job_total，破坏指标不变式。
+	metrics.JobTotal.Inc()
 	zap.L().Info("创建重试实例成功",
 		zap.String("instance_id", newInstanceID), zap.Int("retry_count", newInstance.RetryCount))
 
