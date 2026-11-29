@@ -23,3 +23,10 @@ docs/面试学习指南.md
 
 # 本地健康检查脚本
 check.sh
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 面试准备的内部设计文档（含自我批评与答辩话术），不对外
+docs/AGENT-REDESIGN.md

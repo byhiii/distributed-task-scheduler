@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
+	"distributed-task-scheduler/internal/agent"
 	"distributed-task-scheduler/internal/config"
 	"distributed-task-scheduler/internal/database"
 	"distributed-task-scheduler/internal/handler"
@@ -17,6 +20,23 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
+
+// buildProvider 按配置构造 Provider。
+// 默认 mock：断网也能演示；ollama：本地 qwen2.5 + bge-m3；openai_compatible：外部服务。
+func buildProvider(cfg config.AgentConfig) agent.Provider {
+	switch cfg.Provider {
+	case "ollama":
+		return agent.NewOllamaProvider(cfg.BaseURL)
+	case "openai_compatible":
+		timeout, _ := time.ParseDuration(cfg.Timeout)
+		return agent.NewOpenAIProvider(agent.OpenAIConfig{
+			BaseURL: cfg.BaseURL, APIKey: cfg.APIKey,
+			ChatModel: cfg.ChatModel, EmbedModel: cfg.EmbedModel, Timeout: timeout,
+		}, "openai_compatible")
+	default:
+		return agent.NewMockProvider()
+	}
+}
 
 func main() {
 	configPath := flag.String("config", "configs/config.json", "配置文件路径")
@@ -65,6 +85,24 @@ func main() {
 
 	jobInstanceHandler := handler.NewJobInstanceHandler(jobInstanceService, server)
 
+	// --- Agent Runtime ---
+	agentStore := agent.NewStore(database.DB)
+	if err := agentStore.AutoMigrate(); err != nil {
+		zap.L().Fatal("迁移 Agent 表失败", zap.Error(err))
+	}
+	agentTools := agent.NewToolRegistry(
+		agent.NewQueryFailedInstancesTool(jobInstanceRepo),
+		agent.NewQueryWorkerHealthTool(database.DB),
+		agent.NewQueryInstanceDetailTool(jobInstanceRepo),
+		agent.NewGenerateDiagnosisReportTool(),
+	)
+	provider := buildProvider(cfg.Agent)
+	agentRuntime := agent.NewRuntime(provider, agentTools, agentStore, agent.DefaultLoopConfig())
+	agentHandler := agent.NewHandler(agentStore, agentRuntime)
+	zap.L().Info("Agent Runtime 已就绪", zap.String("provider", provider.Name()))
+	// 控制面重启后自动续跑未终结的 run
+	agentHandler.RecoverRunning(context.Background())
+
 	go func() {
 		if err := server.Start(); err != nil {
 			zap.L().Fatal("启动 gRPC 调度服务失败", zap.Error(err))
@@ -74,7 +112,7 @@ func main() {
 	r := gin.New()
 	r.Use(gin.Logger(), gin.Recovery())
 	// registry 实现 health.WorkerCounter，用于在就绪探针中上报在线 Worker 数
-	router.SetupRouter(r, jobHandler, jobInstanceHandler, registry)
+	router.SetupRouter(r, jobHandler, jobInstanceHandler, registry, agentHandler)
 
 	// 优雅退出：收到信号后停止接收新请求，让在飞请求处理完
 	go func() {

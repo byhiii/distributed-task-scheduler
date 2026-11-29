@@ -21,5 +21,13 @@
     "interval": "3s",
     "timeout": "10s"
   },
-  "timeout_scan_interval": "2s"
+  "timeout_scan_interval": "2s",
+  "agent": {
+    "provider": "mock",
+    "base_url": "http://127.0.0.1:11434/v1",
+    "api_key": "",
+    "chat_model": "qwen2.5:7b",
+    "embed_model": "bge-m3",
+    "timeout": "60s"
+  }
 }

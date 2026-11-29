@@ -1,0 +1,268 @@
+package agent
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"time"
+)
+
+// OpenAIConfig 是 OpenAI 兼容 Provider 的配置。
+type OpenAIConfig struct {
+	BaseURL    string // 例如 https://dashscope.aliyuncs.com/compatible-mode/v1
+	APIKey     string
+	ChatModel  string
+	EmbedModel string
+	Timeout    time.Duration
+}
+
+// OpenAIProvider 实现 OpenAI 兼容协议，可用于百炼 / DeepSeek / 本地 Ollama。
+// 只依赖 /chat/completions 与 /embeddings 两个事实标准端点。
+type OpenAIProvider struct {
+	cfg    OpenAIConfig
+	client *http.Client
+	name   string
+}
+
+func NewOpenAIProvider(cfg OpenAIConfig, name string) *OpenAIProvider {
+	timeout := cfg.Timeout
+	if timeout <= 0 {
+		timeout = 30 * time.Second
+	}
+	return &OpenAIProvider{
+		cfg:    cfg,
+		name:   name,
+		client: &http.Client{Timeout: timeout},
+	}
+}
+
+func (p *OpenAIProvider) Name() string { return p.name }
+
+type oaiToolCall struct {
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
+}
+
+type oaiMessage struct {
+	Role      string       `json:"role"`
+	Content   string       `json:"content"`
+	ToolCalls []oaiToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string      `json:"tool_call_id,omitempty"`
+}
+
+type oaiChatRequest struct {
+	Model       string       `json:"model"`
+	Messages    []oaiMessage `json:"messages"`
+	Tools       []oaiTool    `json:"tools,omitempty"`
+	Temperature float64      `json:"temperature"`
+}
+
+type oaiTool struct {
+	Type     string           `json:"type"`
+	Function ToolSchema       `json:"function"`
+}
+
+type oaiUsage struct {
+	PromptTokens     int `json:"prompt_tokens"`
+	CompletionTokens int `json:"completion_tokens"`
+}
+
+type oaiChatResponse struct {
+	Choices []struct {
+		Message oaiMessage `json:"message"`
+	} `json:"choices"`
+	Usage oaiUsage `json:"usage"`
+}
+
+// Chat 调用 /chat/completions。429/5xx 按指数退避重试 3 次。
+func (p *OpenAIProvider) Chat(ctx context.Context, req ChatRequest) (ChatResponse, error) {
+	msgs := make([]oaiMessage, 0, len(req.Messages))
+	for _, m := range req.Messages {
+		msgs = append(msgs, oaiMessage{
+			Role: m.Role, Content: m.Content, ToolCallID: m.ToolCallID,
+		})
+		for _, tc := range m.ToolCalls {
+			msgs[len(msgs)-1].ToolCalls = append(msgs[len(msgs)-1].ToolCalls, oaiToolCall{
+				ID: tc.ID, Type: "function",
+				Function: struct {
+					Name      string `json:"name"`
+					Arguments string `json:"arguments"`
+				}{Name: tc.Name, Arguments: string(tc.Arguments)},
+			})
+		}
+	}
+	tools := make([]oaiTool, 0, len(req.Tools))
+	for _, t := range req.Tools {
+		tools = append(tools, oaiTool{Type: "function", Function: t})
+	}
+	body := oaiChatRequest{
+		Model: p.cfg.ChatModel, Messages: msgs, Tools: tools,
+		Temperature: req.Temperature,
+	}
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return ChatResponse{}, fmt.Errorf("序列化 chat 请求失败: %w", err)
+	}
+
+	var lastErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return ChatResponse{}, ctx.Err()
+			case <-time.After(time.Duration(1<<attempt) * 500 * time.Millisecond):
+			}
+		}
+		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost,
+			p.cfg.BaseURL+"/chat/completions", bytes.NewReader(payload))
+		if err != nil {
+			return ChatResponse{}, err
+		}
+		httpReq.Header.Set("Content-Type", "application/json")
+		if p.cfg.APIKey != "" {
+			httpReq.Header.Set("Authorization", "Bearer "+p.cfg.APIKey)
+		}
+		resp, err := p.client.Do(httpReq)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		data, readErr := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if readErr != nil {
+			lastErr = readErr
+			continue
+		}
+		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
+			lastErr = fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(data))
+			continue
+		}
+		if resp.StatusCode != http.StatusOK {
+			return ChatResponse{}, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(data))
+		}
+		var out oaiChatResponse
+		if err := json.Unmarshal(data, &out); err != nil {
+			return ChatResponse{}, fmt.Errorf("解析 chat 响应失败: %w", err)
+		}
+		result := ChatResponse{Usage: Usage{
+			PromptTokens: out.Usage.PromptTokens, CompletionTokens: out.Usage.CompletionTokens,
+		}}
+		if len(out.Choices) > 0 {
+			m := out.Choices[0].Message
+			result.Content = m.Content
+			for _, tc := range m.ToolCalls {
+				result.ToolCalls = append(result.ToolCalls, ToolCall{
+					ID: tc.ID, Name: tc.Function.Name,
+					Arguments: json.RawMessage(tc.Function.Arguments),
+				})
+			}
+		}
+		return result, nil
+	}
+	return ChatResponse{}, fmt.Errorf("chat 重试 3 次仍失败: %w", lastErr)
+}
+
+type oaiEmbeddingResponse struct {
+	Data []struct {
+		Index     int       `json:"index"`
+		Embedding []float32 `json:"embedding"`
+	} `json:"data"`
+}
+
+// Embed 调用 /embeddings。
+func (p *OpenAIProvider) Embed(ctx context.Context, texts []string) ([][]float32, error) {
+	payload, err := json.Marshal(map[string]any{
+		"model": p.cfg.EmbedModel, "input": texts,
+	})
+	if err != nil {
+		return nil, err
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		p.cfg.BaseURL+"/embeddings", bytes.NewReader(payload))
+	if err != nil {
+		return nil, err
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	if p.cfg.APIKey != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+p.cfg.APIKey)
+	}
+	resp, err := p.client.Do(httpReq)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("embed HTTP %d: %s", resp.StatusCode, string(data))
+	}
+	var out oaiEmbeddingResponse
+	if err := json.Unmarshal(data, &out); err != nil {
+		return nil, fmt.Errorf("解析 embed 响应失败: %w", err)
+	}
+	vecs := make([][]float32, len(out.Data))
+	for _, d := range out.Data {
+		if d.Index < 0 || d.Index >= len(vecs) {
+			return nil, fmt.Errorf("embed 返回非法 index=%d", d.Index)
+		}
+		vecs[d.Index] = d.Embedding
+	}
+	return vecs, nil
+}
+
+// MockProvider 用固定脚本返回，单元测试不依赖外网。
+// responses 按调用顺序消费；耗尽后返回无 tool_calls 的收尾响应。
+type MockProvider struct {
+	responses []ChatResponse
+	calls     int
+	embedDim  int
+}
+
+func NewMockProvider(responses ...ChatResponse) *MockProvider {
+	return &MockProvider{responses: responses, embedDim: 1024}
+}
+
+func (m *MockProvider) Name() string { return "mock" }
+
+func (m *MockProvider) Chat(_ context.Context, _ ChatRequest) (ChatResponse, error) {
+	if m.calls < len(m.responses) {
+		resp := m.responses[m.calls]
+		m.calls++
+		return resp, nil
+	}
+	m.calls++
+	return ChatResponse{Content: "诊断完成：未发现异常。"}, nil
+}
+
+// Calls 返回已消费的响应数量，供测试断言。
+func (m *MockProvider) Calls() int { return m.calls }
+
+func (m *MockProvider) Embed(_ context.Context, texts []string) ([][]float32, error) {
+	vecs := make([][]float32, len(texts))
+	for i := range texts {
+		vecs[i] = make([]float32, m.embedDim)
+		vecs[i][0] = float32(i + 1)
+	}
+	return vecs, nil
+}
+
+// OllamaProvider 是 OpenAIProvider 的离线配置快捷构造。
+// Chat 用 qwen2.5:7b，Embed 必须用 bge-m3（同为 1024 维，避免换模型导致全量重建）。
+func NewOllamaProvider(baseURL string) *OpenAIProvider {
+	if baseURL == "" {
+		baseURL = "http://127.0.0.1:11434/v1"
+	}
+	return NewOpenAIProvider(OpenAIConfig{
+		BaseURL: baseURL, ChatModel: "qwen2.5:7b", EmbedModel: "bge-m3",
+		Timeout: 60 * time.Second,
+	}, "ollama")
+}

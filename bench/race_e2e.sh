@@ -6,7 +6,8 @@
 export PATH=/usr/local/go/bin:$PATH
 source "$HOME/.local/cc/env.sh"
 export CGO_ENABLED=1
-P=/home/byh/code/go/project/distributed-task-scheduler
+# 从脚本自身位置推导仓库根目录，避免硬编码绝对路径（换机器/换用户也能跑）
+P="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$P"
 
 PIDS=()
@@ -34,8 +35,12 @@ go build -race -o /tmp/dtsbin/worker    ./cmd/worker    && echo "  worker OK"
 
 echo
 echo "=== 清理测试数据 ==="
-Q "DELETE FROM job_instances WHERE job_id >= 7;"
-Q "DELETE FROM jobs WHERE id >= 7;"
+# 只清理本脚本自己创建的任务（名字前缀），不要用 job_id >= N 这种
+# 全库破坏性条件——那会误删同库中其它任务的实例。
+mysql -h 127.0.0.1 -uroot -p123456 -D distributed_task_scheduler -N -B -e "
+  DELETE FROM job_instances WHERE job_id IN (SELECT id FROM jobs WHERE name LIKE 'CONC-%');
+  DELETE FROM jobs WHERE name LIKE 'CONC-%';" 2>/dev/null
+# 上面已按名字前缀清理，此处不再按 id 区间删任务定义
 echo "  已清理"
 
 echo
@@ -70,16 +75,16 @@ sleep 185
 
 echo
 echo "=== 实例状态分布 ==="
-Q "SELECT status, COUNT(*) FROM job_instances WHERE job_id >= 7 GROUP BY status;" | sed 's/^/  /'
+Q "SELECT status, COUNT(*) FROM job_instances WHERE job_id IN (SELECT id FROM jobs WHERE name LIKE 'CONC-%') GROUP BY status;" | sed 's/^/  /'
 
-TOTAL=$(Q "SELECT COUNT(*) FROM job_instances WHERE job_id >= 7;")
-SUCC=$(Q "SELECT COUNT(*) FROM job_instances WHERE job_id >= 7 AND status='success';")
-RUNNING=$(Q "SELECT COUNT(*) FROM job_instances WHERE job_id >= 7 AND status='running';")
+TOTAL=$(Q "SELECT COUNT(*) FROM job_instances WHERE job_id IN (SELECT id FROM jobs WHERE name LIKE 'CONC-%');")
+SUCC=$(Q "SELECT COUNT(*) FROM job_instances WHERE job_id IN (SELECT id FROM jobs WHERE name LIKE 'CONC-%') AND status='success';")
+RUNNING=$(Q "SELECT COUNT(*) FROM job_instances WHERE job_id IN (SELECT id FROM jobs WHERE name LIKE 'CONC-%') AND status='running';")
 echo "  总数=$TOTAL 成功=$SUCC 卡住=$RUNNING"
 
 echo
 echo "=== 负载分布（验证多 Worker 分散）==="
-Q "SELECT COALESCE(worker_id,'(空)'), COUNT(*) FROM job_instances WHERE job_id >= 7 GROUP BY worker_id ORDER BY 2 DESC;" | sed 's/^/  /'
+Q "SELECT COALESCE(worker_id,'(空)'), COUNT(*) FROM job_instances WHERE job_id IN (SELECT id FROM jobs WHERE name LIKE 'CONC-%') GROUP BY worker_id ORDER BY 2 DESC;" | sed 's/^/  /'
 
 echo
 echo "=== 指标对账 ==="

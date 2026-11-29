@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 压测编排：启动集群 → 调用 Python 采集脚本 → 汇总 → 清理
 export PATH=/usr/local/go/bin:$PATH
-P=/home/byh/code/go/project/distributed-task-scheduler
+# 从脚本自身位置推导仓库根目录，避免硬编码绝对路径（换机器/换用户也能跑）
+P="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$P"
 
 N_JOBS="${N_JOBS:-40}"
@@ -46,6 +47,9 @@ done
 sleep 4
 
 echo
+# 把采集脚本放到 /tmp：原脚本直接调用 /tmp/loadtest.py 却没有拷贝步骤，
+# 干净环境下必然报「文件不存在」。
+cp bench/loadtest.py /tmp/loadtest.py
 python3 -u /tmp/loadtest.py "$N_JOBS" "$DURATION"
 RC=$?
 

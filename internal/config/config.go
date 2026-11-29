@@ -69,6 +69,17 @@ type HeartbeatConfig struct {
 	Timeout Duration `json:"timeout"`
 }
 
+// AgentConfig Agent Runtime 的 LLM Provider 配置。
+// 默认走 mock（断网可跑），演示时切 ollama，开发时切 openai_compatible。
+type AgentConfig struct {
+	Provider   string `json:"provider"`    // mock / ollama / openai_compatible
+	BaseURL    string `json:"base_url"`
+	APIKey     string `json:"api_key"`
+	ChatModel  string `json:"chat_model"`
+	EmbedModel string `json:"embed_model"`
+	Timeout    string `json:"timeout"`
+}
+
 // SchedulerConfig 调度中心的完整配置
 type SchedulerConfig struct {
 	MySQL     MySQLConfig     `json:"mysql"`
@@ -78,6 +89,7 @@ type SchedulerConfig struct {
 	Heartbeat HeartbeatConfig `json:"heartbeat"`
 	// TimeoutScanInterval 超时巡检周期：Worker 假死时由它兜底判定任务超时
 	TimeoutScanInterval Duration `json:"timeout_scan_interval"`
+	Agent                AgentConfig `json:"agent"`
 }
 
 // WorkerConfig 执行器的完整配置
@@ -101,6 +113,9 @@ func DefaultScheduler() SchedulerConfig {
 		HTTP:                HTTPConfig{Addr: ":8080"},
 		Heartbeat:           HeartbeatConfig{Interval: Duration(3 * time.Second), Timeout: Duration(10 * time.Second)},
 		TimeoutScanInterval: Duration(2 * time.Second),
+		Agent: AgentConfig{
+			Provider: "mock", EmbedModel: "bge-m3", Timeout: "60s",
+		},
 	}
 }
 
@@ -147,6 +162,11 @@ func (c *SchedulerConfig) ApplyEnv() {
 	envDuration("DTS_HEARTBEAT_INTERVAL", &c.Heartbeat.Interval)
 	envDuration("DTS_HEARTBEAT_TIMEOUT", &c.Heartbeat.Timeout)
 	envDuration("DTS_TIMEOUT_SCAN_INTERVAL", &c.TimeoutScanInterval)
+	envStr("DTS_AGENT_PROVIDER", &c.Agent.Provider)
+	envStr("DTS_AGENT_BASE_URL", &c.Agent.BaseURL)
+	envStr("DTS_AGENT_API_KEY", &c.Agent.APIKey)
+	envStr("DTS_AGENT_CHAT_MODEL", &c.Agent.ChatModel)
+	envStr("DTS_AGENT_EMBED_MODEL", &c.Agent.EmbedModel)
 }
 
 // ApplyEnv 用环境变量覆盖配置

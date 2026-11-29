@@ -1,6 +1,7 @@
 package router
 
 import (
+	"distributed-task-scheduler/internal/agent"
 	"distributed-task-scheduler/internal/handler"
 	"distributed-task-scheduler/internal/health"
 
@@ -13,6 +14,7 @@ func SetupRouter(
 	jobHandler *handler.JobHandler,
 	jobInstanceHandler *handler.JobInstanceHandler,
 	workerCounter health.WorkerCounter,
+	agentHandler *agent.Handler,
 ) {
 	// 运维端点：监控抓取、就绪探针。它们服务于基础设施而非业务，
 	// 因此不放在 /api/v1 业务前缀下。
@@ -35,6 +37,16 @@ func SetupRouter(
 		instances := v.Group("/job-instances")
 		{
 			instances.POST("/:id/cancel", jobInstanceHandler.Cancel)
+		}
+
+		// Agent Runtime：诊断 run 的提交、查询与断点续跑。
+		if agentHandler != nil {
+			runs := v.Group("/runs")
+			{
+				runs.POST("", agentHandler.Create)
+				runs.GET("/:id", agentHandler.Get)
+				runs.POST("/:id/resume", agentHandler.Resume)
+			}
 		}
 	}
 }

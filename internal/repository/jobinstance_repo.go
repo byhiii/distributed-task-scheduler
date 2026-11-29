@@ -14,6 +14,10 @@ func NewJobInstanceRepo(db *gorm.DB) *JobInstanceRepo {
 	return &JobInstanceRepo{db: db}
 }
 
+// GetDB 返回底层连接，供 Agent 工具层执行只读查询。
+// 暴露连接而非在 repo 内堆查询方法，避免为演示工具污染原有数据访问层。
+func (r *JobInstanceRepo) GetDB() *gorm.DB { return r.db }
+
 func (r *JobInstanceRepo) CreateJobInstance(jobinstance *model.JobInstance) error {
 	return r.db.Create(jobinstance).Error
 }

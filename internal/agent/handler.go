@@ -1,0 +1,106 @@
+package agent
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+	"sync"
+
+	"distributed-task-scheduler/internal/handler"
+
+	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
+)
+
+// Handler 暴露 Agent Run 的 HTTP 接口。
+type Handler struct {
+	store   *Store
+	runtime *Runtime
+	// running 防止同一 run 被并发执行两次（fencing 的简化版：单进程内互斥）。
+	running sync.Map
+}
+
+func NewHandler(store *Store, runtime *Runtime) *Handler {
+	return &Handler{store: store, runtime: runtime}
+}
+
+// Create 提交诊断目标并异步执行。
+func (h *Handler) Create(c *gin.Context) {
+	var req struct {
+		Goal string `json:"goal" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, handler.Error(400, "goal 不能为空"))
+		return
+	}
+	run, err := h.store.CreateRun(req.Goal)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, handler.Error(500, err.Error()))
+		return
+	}
+	h.launch(c.Request.Context(), run.ID)
+	c.JSON(http.StatusOK, handler.Success(run))
+}
+
+// Get 查询 run 状态与步骤。
+func (h *Handler) Get(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, handler.Error(400, "无效的 run ID"))
+		return
+	}
+	run, err := h.store.GetRun(id)
+	if err != nil {
+		if err == ErrRunNotFound {
+			c.JSON(http.StatusNotFound, handler.Error(404, "run 不存在"))
+			return
+		}
+		c.JSON(http.StatusInternalServerError, handler.Error(500, err.Error()))
+		return
+	}
+	steps, err := h.store.ListSteps(id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, handler.Error(500, err.Error()))
+		return
+	}
+	c.JSON(http.StatusOK, handler.Success(map[string]any{"run": run, "steps": steps}))
+}
+
+// Resume 手动触发断点续跑（演示 kill -9 后重启的场景）。
+func (h *Handler) Resume(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, handler.Error(400, "无效的 run ID"))
+		return
+	}
+	if err := h.runtime.Resume(c.Request.Context(), id); err != nil {
+		c.JSON(http.StatusBadRequest, handler.Error(400, err.Error()))
+		return
+	}
+	run, _ := h.store.GetRun(id)
+	c.JSON(http.StatusOK, handler.Success(run))
+}
+
+// RecoverRunning 在 scheduler 启动时调用：扫描所有未终结的 run 并续跑。
+func (h *Handler) RecoverRunning(ctx context.Context) {
+	runs, err := h.store.ListUnfinished()
+	if err != nil {
+		zap.L().Warn("扫描未完成 run 失败", zap.Error(err))
+		return
+	}
+	for _, run := range runs {
+		h.launch(ctx, run.ID)
+	}
+}
+
+func (h *Handler) launch(ctx context.Context, runID uint64) {
+	if _, loaded := h.running.LoadOrStore(runID, true); loaded {
+		return
+	}
+	go func() {
+		defer h.running.Delete(runID)
+		if err := h.runtime.Execute(ctx, runID); err != nil {
+			zap.L().Warn("Agent run 执行失败", zap.Uint64("run_id", runID), zap.Error(err))
+		}
+	}()
+}
