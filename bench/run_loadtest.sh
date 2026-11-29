@@ -9,6 +9,12 @@ N_JOBS="${N_JOBS:-40}"
 DURATION="${DURATION:-300}"
 WORKERS="${WORKERS:-3}"
 
+# configs/config.json 刻意不落明文密码，进程只能靠环境变量拿到密码。
+# 必须在启动 scheduler 前 export，否则子进程继承不到，会用空密码连 MySQL
+# 报 Access denied (using password: NO)。默认值仅用于本地压测，可用
+# DTS_MYSQL_PASSWORD=xxx ./bench/run_loadtest.sh 覆盖。
+export DTS_MYSQL_PASSWORD="${DTS_MYSQL_PASSWORD:-123456}"
+
 PIDS=()
 cleanup() {
   for pid in "${PIDS[@]}"; do kill -9 "$pid" 2>/dev/null; done

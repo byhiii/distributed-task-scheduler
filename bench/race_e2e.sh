@@ -6,6 +6,9 @@
 export PATH=/usr/local/go/bin:$PATH
 source "$HOME/.local/cc/env.sh"
 export CGO_ENABLED=1
+# configs/config.json 刻意不落明文密码，必须在启动 scheduler 前 export，
+# 否则子进程读到空密码连 MySQL 报 Access denied (using password: NO)。
+export DTS_MYSQL_PASSWORD="${DTS_MYSQL_PASSWORD:-123456}"
 # 从脚本自身位置推导仓库根目录，避免硬编码绝对路径（换机器/换用户也能跑）
 P="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$P"
