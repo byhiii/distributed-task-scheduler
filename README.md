@@ -72,8 +72,10 @@ cron 回调只捕获 jobID，每次触发时重新读取数据库，使修改立
 超时判定后仅把实例标记为失败，Worker 上的进程会继续跑到结束，既占用资源又可能产生副作用，
 并与后续重试形成重复执行。
 
-**修复**：超时判定后向 Worker 下发取消指令，终止整个进程组；并加 8 秒宽限期，
-避免与 Worker 端已有的进程级超时同时判定。
+**修复**：Worker 侧用 `exec.CommandContext` + `context.WithTimeout(Task.timeout)` 本地计时，
+超时由 `cmd.Cancel` 直接 `syscall.Kill(-pid, SIGKILL)` 终止整个进程组（Setpgid 建独立进程组）；
+调度侧的超时巡检加 8 秒宽限期，避免与 Worker 端进程级超时同时判定。
+注意这条链路**不走 TaskCancel 消息**——超时终止是 Worker 本地行为。
 
 ### 5. 重启后在飞任务的超时监控全部丢失
 
@@ -110,7 +112,7 @@ Worker 只尝试连接一次，连不上或中途断开即退出进程。调度�
 原先固定使用 `sh -c`，在 Windows 上 `sh` 不存在，任务 100% 失败。
 
 **修复**：按平台选择执行器（Unix 用 `sh`，Windows 用 `cmd`）。
-Unix 侧把子进程放入独立进程组，超时或取消时终止整个进程组，
+Unix 侧把子进程放入独立进程组，超时时由 `cmd.Cancel` 终止整个进程组，
 避免命令派生的后代进程残留为孤儿。
 
 ### 10. 调度端与执行端的配置全部硬编码
@@ -295,7 +297,7 @@ curl -X PUT http://localhost:8080/api/v1/jobs/1/enabled \
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| POST | `/api/v1/job-instances/:id/cancel` | 取消运行中的实例 |
+| POST | `/api/v1/job-instances/:id/cancel` | 取消任务：仅未开始执行的实例进程会被终止；执行中的实例只置 DB 终态 `canceled`（拒收后续结果上报），Worker 进程继续运行到结束 |
 
 状态机：
 
@@ -594,12 +596,20 @@ fakeStore 的单元测试覆盖不到 SQL 列名错误，所以补了真实数�
    任务执行期间接收循环被占住，不回到 `stream.Recv()`，同一个 switch 里的
    `case *api.SchedulerMessage_TaskCancel: c.cancelTask(...)` 分支根本轮不到——
    因此执行中的**取消指令会排在接收队列里读不到**，只有尚未开始执行的任务能被取消。
-   `TaskCancel` 消息、`cancelTask()`、`syscall.Kill(-pid, SIGKILL)` 这套机制是齐的，
-   但主路径走不到执行中的任务——这是**已知限制，不是已实现能力**。
+   `TaskCancel` 消息与 `cancelTask()` 这套机制是齐的，但主路径走不到执行中的任务——
+   这是**已知限制，不是已实现能力**（`syscall.Kill(-pid, SIGKILL)` 属于超时链路，
+   在 `cmd.Cancel` 里触发，与 TaskCancel 无关）。
    执行维度的并发能力目前依赖多 Worker 水平扩展。
    原因是 gRPC 的 `stream.Send` 不支持并发调用，而心跳 goroutine 已在持续发送；
    要做到真正的并发执行需把 Worker 改成**接收 / 执行 / 发送三段式**（单一发送方 goroutine + 队列）。
-   调度侧的超时兜底仍然有效：判定超时后下发取消指令，并以进程组 kill 终止任务树。
+
+   注意**超时终止与取消指令是两条独立链路**，不要混为一谈：超时由 Worker 本地
+   `internal/worker/executor_unix.go` 的 `context.WithTimeout(Task.timeout)` 计时，
+   到点由 `exec.CommandContext` 的 `cmd.Cancel` 直接 `syscall.Kill(-pid, SIGKILL)` 杀整个进程组，
+   **不经过调度侧的 TaskCancel 消息**。所以"取消指令执行中读不到"不影响超时兜底。
+   而 API `POST /job-instances/:id/cancel` 走的是另一条路：
+   Scheduler 发 `TaskCancel` 并把 DB 置 `canceled`（终态 CAS 会拒掉后续结果上报），
+   但执行中的任务读不到消息，**进程会继续跑到结束**——只有尚未开始的实例能被真正终止。
 2. **调度中心是单点**：多实例部署时靠 Redis 锁避免重复调度，但没有选主机制。
 3. **路由策略为随机**：未实现一致性哈希或基于负载的加权选择。
 4. **cron 精度为分钟级**：仅支持标准 5 段式表达式，不支持秒级触发。
