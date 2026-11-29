@@ -36,6 +36,11 @@ func SetupRouter(
 	r.GET("/metrics", gin.WrapH(promhttp.Handler()))
 	r.GET("/readyz", health.Handler(workerCounter))
 
+	// MCP 兼容端点：JSON-RPC 2.0，暴露 tools/list 与 tools/call。
+	if agentHandler != nil {
+		r.POST("/mcp", agentHandler.MCP().Handle)
+	}
+
 	v := r.Group("/api/v1")
 	{
 		jobs := v.Group("/jobs")

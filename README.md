@@ -438,10 +438,12 @@ Worker 端已用 `context.WithTimeout` 实现了进程级超时，正常情况�
 
    > **演示约定**：默认 `mock` 是完整可演示路径，不依赖任何本机模型服务；`ollama` 只是"换真实模型"的可选项。面试演示时不需要预装 Ollama——`mock` 已经走完所有运行时链路。若要展示真实 LLM，才需要切 `provider: ollama` 并提前拉模型。
 2. **手写 Agent Loop**：`messages → Chat → tool_calls → 执行 → observation 回灌`。终止条件：max_steps=20 + token 预算 + tool+args 去重（防死循环）+ 错误回灌上限。
-3. **工具带业务语义**：`query_failed_instances` / `query_worker_health` / `query_instance_detail` / `generate_diagnosis_report`。参数用 JSON Schema 校验，错误精确回灌字段名（如"hours 必须是正整数"）。
-4. **决策两阶段落库**：LLM 响应先落 `agent_steps`（等确认），**收到确认前绝不执行工具**——堵住"工具执行了但决策没落库"的崩溃窗口。
-5. **连续前缀恢复**：唯一键用 `(run_id, call_id)`（LLM 一次响应可返回多个 tool_call）；恢复起点按 `step_index` **分组**判断整组是否全部成功，不是按行遍历、也不是 `max(step_index)`。
-6. **工具层幂等**：带副作用的工具用 `args_hash` 查 `tool_result_cache`，命中直接返回，不重复产生外部调用。
+3. **工具带业务语义**：`query_failed_instances` / `query_worker_health` / `query_instance_detail` / `generate_diagnosis_report` / `search_solutions`。参数用 JSON Schema 校验，错误精确回灌字段名（如"hours 必须是正整数"）。
+4. **RAG 与诊断链条挂钩**：把 README 里的 10 个真实修复做成故障案例库，用 `Provider.Embed()` 构建内存向量索引，`search_solutions` 工具按故障现象做余弦相似度检索。诊断流程是"查失败实例 → 检索历史修复经验 → 落诊断报告"，RAG 不是装饰。**索引与查询用同一个 Provider**（同模型），并有维度守卫——同维度不同模型语义空间不同，维度校验通过也会检索失效。
+5. **MCP 兼容层**：`POST /mcp` 暴露 JSON-RPC 2.0 的 `initialize` / `tools/list` / `tools/call`，工具 schema 直接复用 ToolRegistry，不另起一套定义避免漂移。实现的是 MCP 的 Tools capability（能力发现 + 调用），不含 resources / prompts / stdio 传输。
+6. **决策两阶段落库**：LLM 响应先落 `agent_steps`（等确认），**收到确认前绝不执行工具**——堵住"工具执行了但决策没落库"的崩溃窗口。
+7. **连续前缀恢复**：唯一键用 `(run_id, call_id)`（LLM 一次响应可返回多个 tool_call）；恢复起点按 `step_index` **分组**判断整组是否全部成功，不是按行遍历、也不是 `max(step_index)`。
+8. **工具层幂等**：带副作用的工具用 `args_hash` 查 `tool_result_cache`，命中直接返回，不重复产生外部调用。MCP 无状态调用用保留 runID=0 做幂等命名空间。
 
 ### HTTP API
 
@@ -450,6 +452,14 @@ Worker 端已用 `context.WithTimeout` 实现了进程级超时，正常情况�
 | POST | `/api/v1/runs` | 提交诊断目标 `{"goal":"..."}`，异步执行 |
 | GET | `/api/v1/runs/:id` | 查询 run 状态与 step 明细 |
 | POST | `/api/v1/runs/:id/resume` | 手动触发断点续跑 |
+| POST | `/mcp` | MCP 兼容端点（JSON-RPC 2.0：`initialize` / `tools/list` / `tools/call`） |
+
+MCP 调用示例：
+
+```bash
+curl -s localhost:8080/mcp -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
 
 配置：`configs/config.json` 的 `agent.provider` 可切 `mock` / `ollama` / `openai_compatible`，也可用 `DTS_AGENT_*` 环境变量覆盖。Scheduler 启动时自动扫描未终结的 run 并续跑。
 
@@ -523,7 +533,7 @@ fakeStore 的单元测试覆盖不到 SQL 列名错误，所以补了真实数�
 这些是评估过规模后主动推迟的能力，均有明确的实现路径：
 
 1. **fencing token 未启用**：当前 epoch 由控制面授予但仅用于观测，未在所有写入路径做 CAS 校验。多 Worker 并发接管同一 run 时需补 fencing：租约带单调递增 epoch，所有 step / 终态写入校验 `epoch == current_epoch`，旧持有者的写入直接拒绝。单机演示下不存在该窗口。
-2. **RAG 未接入**：Provider 有 `Embed()` 且做了维度校验，但未接入向量检索。演示语料规模（README + 10 个真实修复）约几百 chunk，内存暴力检索足够；接入时需保证索引与查询用同一 embedding 模型——**同维度不同模型语义空间不同，维度校验通过也会检索失效**。
+2. **RAG 规模有限**：当前是 10 条故障案例的内存暴力扫描，适合演示规模。生产检索需换向量数据库（如 Milvus）并做召回率评测；换 embedding 模型必须全量重建索引（维度校验通过也不代表语义空间一致）。
 3. **外部副作用的 pending 状态机未实现**：工具层用 `args_hash` 缓存保证"成功即幂等"，但外部调用发出后崩溃、结果未落库的窗口无法 100% 覆盖。生产需加 `pending` 占位状态，恢复时按业务选择人工介入或保守重放。
 4. **三段式 Worker 未落地**：Agent Loop 目前内联在 scheduler 进程执行（单进程互斥防重复），未改造 Worker 的收包循环。因此取消指令对正在执行的 Agent 不生效，gRPC 流的并发 Send 隐患仍在。 Worker 侧需拆成接收 / 执行 / 发送三个 goroutine。
 5. **评测集未建立**：未做 20 条 badcase 标注与 recall / token 成本的量化报告，当前验证以回归测试为主。
@@ -539,7 +549,8 @@ fakeStore 的单元测试覆盖不到 SQL 列名错误，所以补了真实数�
 - [ ] API 认证与限流
 - [ ] 删除任务时级联收敛其运行中实例
 - [ ] Agent：fencing token 全路径 CAS 校验
-- [ ] Agent：RAG 检索（索引与查询同模型）
+- [x] Agent：RAG 检索（已实现，索引与查询同模型）
+- [x] Agent：MCP 兼容工具层（已实现 tools/list + tools/call）
 - [ ] Agent：外部副作用 pending 状态机
 - [ ] Agent：三段式 Worker，支持执行中取消
 - [ ] Agent：20 条 badcase 评测集与成本报告

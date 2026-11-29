@@ -199,6 +199,7 @@ func TestDemoProviderFullChain(t *testing.T) {
 	tools := NewToolRegistry(
 		demoTool{name: "query_failed_instances", calls: &calls},
 		demoTool{name: "query_worker_health", calls: &calls},
+		demoTool{name: "search_solutions", calls: &calls},
 		reportTool{calls: &calls},
 	)
 	rt := NewRuntime(NewDemoMockProvider(), tools, store, DefaultLoopConfig())
@@ -225,6 +226,16 @@ func TestDemoProviderFullChain(t *testing.T) {
 	}
 	if step1 != 2 {
 		t.Fatalf("step 1 应有 2 个 call（多 tool_call），实际 %d", step1)
+	}
+	// RAG 必须真被调用（诊断链条：查数据 → 检索历史修复经验 → 落报告）
+	ragHit := false
+	for _, c := range calls {
+		if c == "search_solutions" {
+			ragHit = true
+		}
+	}
+	if !ragHit {
+		t.Fatalf("RAG 工具未被调用，诊断链条不完整: %v", calls)
 	}
 	t.Logf("完整链路: %d steps, 工具调用 %v", len(store.steps), calls)
 }

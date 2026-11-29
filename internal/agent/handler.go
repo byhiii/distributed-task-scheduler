@@ -16,13 +16,20 @@ import (
 type Handler struct {
 	store   *Store
 	runtime *Runtime
+	mcp     *MCPHandler
 	// running 防止同一 run 被并发执行两次（fencing 的简化版：单进程内互斥）。
 	running sync.Map
 }
 
-func NewHandler(store *Store, runtime *Runtime) *Handler {
-	return &Handler{store: store, runtime: runtime}
+func NewHandler(store *Store, runtime *Runtime, tools *ToolRegistry) *Handler {
+	return &Handler{
+		store: store, runtime: runtime,
+		mcp: NewMCPHandler(tools, store),
+	}
 }
+
+// MCP 返回 MCP 兼容处理器，供路由层挂载。
+func (h *Handler) MCP() *MCPHandler { return h.mcp }
 
 // Create 提交诊断目标并异步执行。
 func (h *Handler) Create(c *gin.Context) {

@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
+	"unicode"
 )
 
 // OpenAIConfig 是 OpenAI 兼容 Provider 的配置。
@@ -291,11 +293,29 @@ func demoScript(call int, req ChatRequest) ChatResponse {
 		}
 		return ChatResponse{ToolCalls: calls, Usage: usage}
 	case 1:
-		// 第二轮：把诊断结论落为报告（带副作用工具，验证幂等缓存）
+		// 第二轮：检索历史修复经验（RAG 与诊断链条挂钩）
+		if has("search_solutions") {
+			return ChatResponse{
+				ToolCalls: []ToolCall{mkCall("demo_call_3", "search_solutions",
+					`{"symptom":"任务卡在 running 与锁丢失","top_k":2}`)},
+				Usage: usage,
+			}
+		}
+		// 没有 RAG 工具时退回直接落报告
 		if has("generate_diagnosis_report") {
 			return ChatResponse{
-				ToolCalls: []ToolCall{mkCall("demo_call_3", "generate_diagnosis_report",
+				ToolCalls: []ToolCall{mkCall("demo_call_4", "generate_diagnosis_report",
 					`{"summary":"已查询调度数据，未发现持续失败的任务"}`)},
+				Usage: usage,
+			}
+		}
+		return ChatResponse{Content: "诊断完成：未发现异常。", Usage: usage}
+	case 2:
+		// 第三轮：把诊断结论落为报告（带副作用工具，验证幂等缓存）
+		if has("generate_diagnosis_report") {
+			return ChatResponse{
+				ToolCalls: []ToolCall{mkCall("demo_call_5", "generate_diagnosis_report",
+					`{"summary":"已查询调度数据并检索历史修复经验，未发现持续失败的任务"}`)},
 				Usage: usage,
 			}
 		}
@@ -311,13 +331,58 @@ func demoScript(call int, req ChatRequest) ChatResponse {
 // Calls 返回已消费的响应数量，供测试断言。
 func (m *MockProvider) Calls() int { return m.calls }
 
+// Embed 生成确定性的伪向量（词 hash 词袋），让 mock 模式下的 RAG 检索
+// 能真实反映文本相似度，而不是依赖 chunk 顺序——演示结果才有可信度。
+// 真实语义检索由 OpenAIProvider 用 bge-m3 完成。
 func (m *MockProvider) Embed(_ context.Context, texts []string) ([][]float32, error) {
 	vecs := make([][]float32, len(texts))
-	for i := range texts {
-		vecs[i] = make([]float32, m.embedDim)
-		vecs[i][0] = float32(i + 1)
+	for i, text := range texts {
+		v := make([]float32, m.embedDim)
+		// 中文按 2-gram 切分（无须分词库），英文按空格切分
+		tokens := pseudoTokens(text)
+		for _, tok := range tokens {
+			h := fnv32(tok) % uint32(m.embedDim)
+			v[h] += 1
+		}
+		vecs[i] = v
 	}
 	return vecs, nil
+}
+
+// pseudoTokens 把文本切成伪 token：中文用 2-gram，英文/数字用空白分隔。
+func pseudoTokens(s string) []string {
+	s = strings.ToLower(s)
+	var out []string
+	var runes []rune
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			runes = append(runes, r)
+		} else {
+			if len(runes) >= 2 {
+				for i := 0; i+1 < len(runes); i++ {
+					out = append(out, string(runes[i:i+2]))
+				}
+			}
+			runes = nil
+		}
+	}
+	if len(runes) >= 2 {
+		for i := 0; i+1 < len(runes); i++ {
+			out = append(out, string(runes[i:i+2]))
+		}
+	}
+	return out
+}
+
+// fnv32 是稳定的 32 位哈希，保证同文本永远得到同向量。
+func fnv32(s string) uint32 {
+	const prime = 16777619
+	h := uint32(2166136261)
+	for i := 0; i < len(s); i++ {
+		h ^= uint32(s[i])
+		h *= prime
+	}
+	return h
 }
 
 // OllamaProvider 是 OpenAIProvider 的离线配置快捷构造。

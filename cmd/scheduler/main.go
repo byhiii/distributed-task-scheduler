@@ -92,15 +92,24 @@ func main() {
 	if err := agentStore.AutoMigrate(); err != nil {
 		zap.L().Fatal("迁移 Agent 表失败", zap.Error(err))
 	}
-	agentTools := agent.NewToolRegistry(
+	provider := buildProvider(cfg.Agent)
+	// RAG 索引与查询必须用同一个 Provider（同模型），否则维度相同但语义空间不同。
+	ragIndex, err := agent.NewRAGIndex(context.Background(), provider, nil)
+	if err != nil {
+		zap.L().Warn("构建 RAG 索引失败，诊断工具将不含案例检索", zap.Error(err))
+	}
+	toolList := []agent.Tool{
 		agent.NewQueryFailedInstancesTool(jobInstanceRepo),
 		agent.NewQueryWorkerHealthTool(database.DB),
 		agent.NewQueryInstanceDetailTool(jobInstanceRepo),
 		agent.NewGenerateDiagnosisReportTool(),
-	)
-	provider := buildProvider(cfg.Agent)
+	}
+	if ragIndex != nil {
+		toolList = append(toolList, agent.NewSearchSolutionsTool(ragIndex))
+	}
+	agentTools := agent.NewToolRegistry(toolList...)
 	agentRuntime := agent.NewRuntime(provider, agentTools, agentStore, agent.DefaultLoopConfig())
-	agentHandler := agent.NewHandler(agentStore, agentRuntime)
+	agentHandler := agent.NewHandler(agentStore, agentRuntime, agentTools)
 	zap.L().Info("Agent Runtime 已就绪", zap.String("provider", provider.Name()))
 	// 控制面重启后自动续跑未终结的 run
 	agentHandler.RecoverRunning(context.Background())
