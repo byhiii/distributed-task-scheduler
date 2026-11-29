@@ -297,19 +297,31 @@ func (s *Server) RetryTask(instanceID string) {
 		},
 	}
 
+	// 状态流转必须在下发之前完成，与主路径 executeJob 保持一致。
+	// Worker 可能在收到任务后毫秒级就回报结果；若先下发再置 running，
+	// 上报侧的 CAS 虽接受 pending，但 deadline 会在结果处理之后才登记，
+	// 造成残留 deadline 最终被超时巡检判为 "scheduler timeout"。
+	// 置 running + 登记 deadline 后再下发，时序上天然安全。
+	// 先写 worker_id 再置 running，避免产生"running 但无 worker"的孤儿实例。
+	if err := s.jobInstanceRepo.UpdateWorkerID(newInstanceID, workerConn.WorkerID); err != nil {
+		zap.L().Error("重试实例写入 Worker ID 失败", zap.String("instance_id", newInstanceID), zap.Error(err))
+	}
+	s.jobInstanceRepo.UpdateJobInstance(newInstanceID, "running", "", "")
+	s.scheduler.trackDeadline(newInstanceID, time.Duration(job.Timeout)*time.Second)
+
 	select {
 	case workerConn.SendCh <- taskMsg:
 		zap.L().Info("重试任务已下发",
 			zap.String("worker_id", workerConn.WorkerID),
 			zap.String("instance_id", newInstanceID))
-		// 先写 worker_id 再置 running，避免产生"running 但无 worker"的孤儿实例
-		s.jobInstanceRepo.UpdateWorkerID(newInstanceID, workerConn.WorkerID)
-		s.jobInstanceRepo.UpdateJobInstance(newInstanceID, "running", "", "")
-		s.scheduler.trackDeadline(newInstanceID, time.Duration(job.Timeout)*time.Second)
 	default:
 		zap.L().Error("Worker 通道已满，重试任务丢弃", zap.String("instance_id", newInstanceID))
-		s.jobInstanceRepo.UpdateJobInstance(newInstanceID, "failed", "", "worker channel full")
-		metrics.JobTotalFinished.Inc()
-		metrics.JobFailedTotal.Inc()
+		// 此时实例已置 running 且登记了 deadline，必须走 finishInstance
+		// 统一结算：CAS 落终态 + clearDeadline + 释放锁。
+		// 原实现直接 UpdateJobInstance 会残留 deadline，最终被超时巡检
+		// 再判一次失败（重复计数）。
+		if _, err := s.scheduler.finishInstance(newInstanceID, "failed", "worker channel full"); err != nil {
+			zap.L().Error("重试实例终态写入失败", zap.String("instance_id", newInstanceID), zap.Error(err))
+		}
 	}
 }
