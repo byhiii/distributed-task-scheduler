@@ -1,4 +1,4 @@
-// Package agent 实现 Agent Runtime：Provider 抽象、手写 Agent Loop、
+// Package agent 实现 Agent Runtime：Provider 抽象、Agent Loop、
 // 决策落库与连续前缀恢复。它只依赖 OpenAI 兼容协议，不绑定任何厂商。
 package agent
 

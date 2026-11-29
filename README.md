@@ -1,6 +1,6 @@
 # 分布式任务调度平台 / Agent Runtime
 
-基于 gRPC 双向流的分布式定时任务调度系统，并在其上构建了**面向生产可靠性的 Agent Runtime**：手写 Agent Loop、Function Calling、决策落库与断点续跑。调度中心（Scheduler）与执行器（Worker）之间通过长连接通信，支持任务下发、结果上报、心跳保活、超时取消与失败重试。
+基于 gRPC 双向流的分布式定时任务调度系统，并在其上构建了**面向生产可靠性的 Agent Runtime**：基于 OpenAI 兼容协议实现 Agent Loop、Function Calling、决策落库与断点续跑。调度中心（Scheduler）与执行器（Worker）之间通过长连接通信，支持任务下发、结果上报、心跳保活、超时取消与失败重试。
 
 > **本文档只描述已实现并经过验证的行为。** 未实现的能力统一列在「已知限制」与「后续计划」中，
 > 不做超出实现的宣称。测试与压测数据均附有复现命令，详见 [`docs/BENCHMARK.md`](docs/BENCHMARK.md)。
@@ -133,7 +133,7 @@ Unix 侧把子进程放入独立进程组，超时或取消时终止整个进程
 | 日志 | Zap（结构化） |
 | 监控 | Prometheus |
 | 定时 | robfig/cron |
-| Agent Runtime | 手写 Agent Loop / Function Calling / Provider 抽象（mock / Ollama / OpenAI 兼容） |
+| Agent Runtime | Agent Loop / Function Calling / Provider 抽象（mock / Ollama / OpenAI 兼容） |
 
 ## 架构
 
@@ -473,7 +473,7 @@ Worker 端已用 `context.WithTimeout` 实现了进程级超时，正常情况�
    >
    > 曾用千问平台 qwen3.8-max-0902 跑过一次完整诊断链路（45s、4 个 step、token 6601/1592），
    > 工具返回 20 条失败实例，LLM 正确判定根因是"无可用 Worker"。凭据只走环境变量，不入库。
-2. **手写 Agent Loop**：`messages → Chat → tool_calls → 执行 → observation 回灌`。终止条件：max_steps=20 + token 预算 + tool+args 去重（防死循环）+ 错误回灌上限。
+2. **Agent Loop**：`messages → Chat → tool_calls → 执行 → observation 回灌`。终止条件：max_steps=20 + token 预算 + tool+args 去重（防死循环）+ 错误回灌上限。
 3. **工具带业务语义**：`query_failed_instances` / `query_worker_health` / `query_instance_detail` / `generate_diagnosis_report` / `search_solutions`。参数用 JSON Schema 校验，错误精确回灌字段名（如"hours 必须是正整数"）。
 4. **RAG 与诊断链条挂钩**：把 22 个真实 bug + 12 条文档约束（共 34 条，每条带 source 溯源）做成故障案例库，用 `Provider.Embed()` 构建内存向量索引，`search_solutions` 工具按故障现象做余弦相似度检索。诊断流程是"查失败实例 → 检索历史修复经验 → 落诊断报告"，RAG 不是装饰。**索引与查询用同一个 Provider**（同模型），并有维度守卫——同维度不同模型语义空间不同，维度校验通过也会检索失效。检索有 0.35 相似度阈值与"无匹配案例"保护，避免把无关案例喂给 LLM 误导诊断。
 
