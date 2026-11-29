@@ -436,7 +436,16 @@ Worker 端已用 `context.WithTimeout` 实现了进程级超时，正常情况�
 
 1. **Provider 抽象**：只依赖 OpenAI 兼容协议。`mock`（默认，内置完整诊断脚本：多工具调用 → 决策落库 → step 落库 → token 统计 → 副作用工具，断网也能演示全链路）/ `ollama`（可选增强，需本机装 qwen2.5:7b + bge-m3）/ `openai_compatible`（外部服务）三种实现。429/5xx 指数退避重试 3 次。
 
-   > **演示约定**：默认 `mock` 是完整可演示路径，不依赖任何本机模型服务；`ollama` 只是"换真实模型"的可选项。面试演示时不需要预装 Ollama——`mock` 已经走完所有运行时链路。若要展示真实 LLM，才需要切 `provider: ollama` 并提前拉模型。
+   > **演示约定与验证边界**：默认 `mock` 是完整可演示路径，不依赖任何本机模型服务；`ollama` 只是"换真实模型"的可选项。
+   >
+   > **如实说明**：本项目开发环境未安装 Ollama（11434 不可达），也没有外部 LLM API Key，因此**真实 LLM 端到端未在本机实测**。已验证的是完整运行时链路（mock provider + 真实 MySQL/Redis）：多工具调用、决策落库、断点续跑、token 统计、RAG 检索、MCP 调用全部走通。Provider 抽象与真实 LLM 测试代码已就绪，有凭据时一条命令即可验证：
+   >
+   > ```bash
+   > DTS_LLM_BASE_URL=http://127.0.0.1:11434/v1 DTS_LLM_MODEL=qwen2.5:7b \
+   >   go test ./internal/agent/ -run TestRealLLMProvider -v
+   > ```
+   >
+   > 面试被问到"真实模型跑过吗"时，正确答法是："Provider 抽象支持 OpenAI 兼容协议，本机没有模型服务所以演示用 mock；真实 LLM 路径有集成测试，给我一个 API Key 或装好 Ollama 就能当场跑通。"——**不要用 mock 的数据冒充真实 LLM 的效果**。
 2. **手写 Agent Loop**：`messages → Chat → tool_calls → 执行 → observation 回灌`。终止条件：max_steps=20 + token 预算 + tool+args 去重（防死循环）+ 错误回灌上限。
 3. **工具带业务语义**：`query_failed_instances` / `query_worker_health` / `query_instance_detail` / `generate_diagnosis_report` / `search_solutions`。参数用 JSON Schema 校验，错误精确回灌字段名（如"hours 必须是正整数"）。
 4. **RAG 与诊断链条挂钩**：把 README 里的 10 个真实修复做成故障案例库，用 `Provider.Embed()` 构建内存向量索引，`search_solutions` 工具按故障现象做余弦相似度检索。诊断流程是"查失败实例 → 检索历史修复经验 → 落诊断报告"，RAG 不是装饰。**索引与查询用同一个 Provider**（同模型），并有维度守卫——同维度不同模型语义空间不同，维度校验通过也会检索失效。
