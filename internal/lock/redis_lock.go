@@ -46,13 +46,17 @@ func UnLock(ctx context.Context, key, value string) (bool, error) {
 // 重新获取同一把锁 —— 互斥保证被静默破坏。定时任务的实际执行时长不可
 // 预知（命令可能是任意脚本），因此需要看门狗周期性续期。
 func Renew(ctx context.Context, key, value string, expire time.Duration) (bool, error) {
+	// 必须用 PEXPIRE（毫秒）而不是 EXPIRE（秒）：
+	// 若调用方传亚秒 TTL（如 500ms），int(expire.Seconds()) 截断为 0，
+	// 而 Redis 的 EXPIRE key 0 等价于立即删除锁——锁被静默删掉，
+	// 但 Lua 返回 1，调用方以为续期成功，互斥保证被破坏。
 	luaScript := `
 	        if redis.call("get",KEYS[1])==ARGV[1] then
-	                    return redis.call("expire",KEYS[1],ARGV[2])
+	                    return redis.call("pexpire",KEYS[1],ARGV[2])
 	        else
 	           return 0
 	        end`
-	result, err := database.RDB.Eval(ctx, luaScript, []string{key}, value, int(expire.Seconds())).Result()
+	result, err := database.RDB.Eval(ctx, luaScript, []string{key}, value, expire.Milliseconds()).Result()
 	if err != nil {
 		return false, err
 	}

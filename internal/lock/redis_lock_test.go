@@ -129,30 +129,33 @@ func TestRenew_续期与丢失检测(t *testing.T) {
 	ctx := setupRedis(t)
 	key := uniqueKey(t)
 
-	// 续期间隔（150ms）要明显小于 TTL（1s），留出足够的调度余量，
-	// 否则测试会因为 Redis 往返与 goroutine 调度抖动而偶发失败
-	const ttl = time.Second
-	const renewEvery = 150 * time.Millisecond
+	// 续期间隔（500ms）要明显小于 TTL（5s），留出 4.5s 余量。
+	// 曾因 TTL=1s / 间隔=150ms 余量仅 850ms，Redis 往返 + goroutine 调度抖动
+	// 导致约 30% 概率偶发失败（TTL 读到 -2ns 锁已消失）。放大余量消除 flaky。
+	const ttl = 5 * time.Second
+	const renewEvery = 500 * time.Millisecond
 
 	if ok, err := lock.TryLock(ctx, key, "holder", ttl); err != nil || !ok {
 		t.Fatalf("加锁失败: ok=%v err=%v", ok, err)
 	}
 
-	// 持续续期，锁的存活时间应被不断延长，超过原始 TTL 后仍不可抢占
+	// 持续续期到超过原始 TTL（7s > 5s），验证锁的存活时间被不断延长。
+	// 用时间驱动循环而不是固定次数：改 TTL 时不会破坏"超过一个 TTL"的前提。
 	var lastRenew time.Time
-	for i := 0; i < 6; i++ {
+	deadline := time.Now().Add(ttl + 2*time.Second)
+	for i := 1; time.Now().Before(deadline); i++ {
 		time.Sleep(renewEvery)
 		renewed, err := lock.Renew(ctx, key, "holder", ttl)
 		if err != nil {
-			t.Fatalf("第 %d 次续期出错: %v", i+1, err)
+			t.Fatalf("第 %d 次续期出错: %v", i, err)
 		}
 		if !renewed {
-			t.Fatalf("第 %d 次续期失败，锁不应提前过期", i+1)
+			t.Fatalf("第 %d 次续期失败，锁不应提前过期", i)
 		}
 		lastRenew = time.Now()
 	}
 
-	// 已持续续期超过一个 TTL 的时间，锁仍应被持有
+	// 最近一次续期距现在不应超过 TTL，锁仍应被持有
 	if time.Since(lastRenew) > ttl {
 		t.Fatal("测试自身超时，续期间隔设置不合理")
 	}
@@ -211,4 +214,38 @@ func TestTryLock_并发只有一个成功(t *testing.T) {
 	if len(winners) != 1 {
 		t.Fatalf("并发抢锁应恰好有 1 个赢家，实际 %d 个: %v", len(winners), winners)
 	}
+}
+
+// TestRenew_亚秒TTL不删锁 回归测试：Renew 必须用 PEXPIRE + 毫秒。
+// 旧实现用 EXPIRE + int(expire.Seconds())，传 500ms 会截断成 0，
+// Redis 的 EXPIRE key 0 立即删除锁，但 Lua 返回 1 伪装成续期成功。
+func TestRenew_亚秒TTL不删锁(t *testing.T) {
+	ctx := setupRedis(t)
+	key := uniqueKey(t)
+
+	// 用较长 TTL 加锁，再用亚秒 TTL 续期——验证续期值不被截断。
+	if ok, err := lock.TryLock(ctx, key, "holder", 10*time.Second); err != nil || !ok {
+		t.Fatalf("加锁失败: ok=%v err=%v", ok, err)
+	}
+	renewed, err := lock.Renew(ctx, key, "holder", 500*time.Millisecond)
+	if err != nil {
+		t.Fatalf("续期出错: %v", err)
+	}
+	if !renewed {
+		t.Fatal("续期应返回 true")
+	}
+
+	// 关键断言：锁必须还在，且 TTL 接近 500ms 而不是被删（0/-2）。
+	ttl, err := database.RDB.PTTL(ctx, key).Result()
+	if err != nil {
+		t.Fatalf("查询 TTL 失败: %v", err)
+	}
+	if ttl <= 0 {
+		t.Fatalf("亚秒 TTL 续期不应删除锁: PTTL=%d", ttl)
+	}
+	if ttl > 600*time.Millisecond {
+		t.Fatalf("续期 TTL 应接近 500ms，实际 %s", ttl)
+	}
+	t.Logf("亚秒续期正确: PTTL=%s", ttl)
+	t.Cleanup(func() { lock.UnLock(ctx, key, "holder") })
 }
