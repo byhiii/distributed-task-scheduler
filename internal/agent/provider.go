@@ -225,15 +225,31 @@ type MockProvider struct {
 	responses []ChatResponse
 	calls     int
 	embedDim  int
+	demo      bool // 为 true 时按请求动态生成诊断脚本
 }
 
 func NewMockProvider(responses ...ChatResponse) *MockProvider {
 	return &MockProvider{responses: responses, embedDim: 1024}
 }
 
+// NewDemoMockProvider 内置一段完整的诊断脚本，用于断网演示与端到端验证。
+// 它让 mock 模式不再只走"直接收尾"的浅路径，而是真实经过：
+// 工具调用 → 决策落库 → step 落库 → token 统计 → 上下文回灌 → 最终回答。
+//
+// 脚本根据请求里的 tools 动态生成对应 tool_call，避免写死工具名
+// 导致换工具集后校验失败。
+func NewDemoMockProvider() *MockProvider {
+	return &MockProvider{responses: nil, embedDim: 1024, demo: true}
+}
+
 func (m *MockProvider) Name() string { return "mock" }
 
-func (m *MockProvider) Chat(_ context.Context, _ ChatRequest) (ChatResponse, error) {
+func (m *MockProvider) Chat(_ context.Context, req ChatRequest) (ChatResponse, error) {
+	if m.demo {
+		resp := demoScript(m.calls, req)
+		m.calls++
+		return resp, nil
+	}
 	if m.calls < len(m.responses) {
 		resp := m.responses[m.calls]
 		m.calls++
@@ -241,6 +257,55 @@ func (m *MockProvider) Chat(_ context.Context, _ ChatRequest) (ChatResponse, err
 	}
 	m.calls++
 	return ChatResponse{Content: "诊断完成：未发现异常。"}, nil
+}
+
+// demoScript 按轮次返回诊断脚本。参数按真实工具的 schema 生成，确保校验通过。
+func demoScript(call int, req ChatRequest) ChatResponse {
+	// 从请求里找可用工具，避免写死名字
+	has := func(name string) bool {
+		for _, t := range req.Tools {
+			if t.Name == name {
+				return true
+			}
+		}
+		return false
+	}
+	mkCall := func(id, name, args string) ToolCall {
+		return ToolCall{ID: id, Name: name, Arguments: json.RawMessage(args)}
+	}
+	usage := Usage{PromptTokens: 120, CompletionTokens: 40}
+
+	switch call {
+	case 0:
+		// 第一轮：并行查失败实例与 Worker 健康（一次响应多个 tool_call，
+		// 正好验证 (run_id, call_id) 唯一键与连续前缀恢复）
+		calls := make([]ToolCall, 0, 2)
+		if has("query_failed_instances") {
+			calls = append(calls, mkCall("demo_call_1", "query_failed_instances", `{"hours":1}`))
+		}
+		if has("query_worker_health") {
+			calls = append(calls, mkCall("demo_call_2", "query_worker_health", `{}`))
+		}
+		if len(calls) == 0 {
+			return ChatResponse{Content: "当前没有可用的诊断工具。", Usage: usage}
+		}
+		return ChatResponse{ToolCalls: calls, Usage: usage}
+	case 1:
+		// 第二轮：把诊断结论落为报告（带副作用工具，验证幂等缓存）
+		if has("generate_diagnosis_report") {
+			return ChatResponse{
+				ToolCalls: []ToolCall{mkCall("demo_call_3", "generate_diagnosis_report",
+					`{"summary":"已查询调度数据，未发现持续失败的任务"}`)},
+				Usage: usage,
+			}
+		}
+		return ChatResponse{Content: "诊断完成：未发现异常。", Usage: usage}
+	default:
+		return ChatResponse{
+			Content: "诊断完成：已查询失败实例与 Worker 状态，并生成诊断报告。",
+			Usage:   usage,
+		}
+	}
 }
 
 // Calls 返回已消费的响应数量，供测试断言。

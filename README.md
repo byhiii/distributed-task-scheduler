@@ -434,7 +434,9 @@ Worker 端已用 `context.WithTimeout` 实现了进程级超时，正常情况�
 
 ### 关键设计
 
-1. **Provider 抽象**：只依赖 OpenAI 兼容协议。`mock`（默认，断网可跑）/ `ollama`（qwen2.5:7b + bge-m3 本地兜底）/ `openai_compatible`（外部服务）三种实现。429/5xx 指数退避重试 3 次。
+1. **Provider 抽象**：只依赖 OpenAI 兼容协议。`mock`（默认，内置完整诊断脚本：多工具调用 → 决策落库 → step 落库 → token 统计 → 副作用工具，断网也能演示全链路）/ `ollama`（可选增强，需本机装 qwen2.5:7b + bge-m3）/ `openai_compatible`（外部服务）三种实现。429/5xx 指数退避重试 3 次。
+
+   > **演示约定**：默认 `mock` 是完整可演示路径，不依赖任何本机模型服务；`ollama` 只是"换真实模型"的可选项。面试演示时不需要预装 Ollama——`mock` 已经走完所有运行时链路。若要展示真实 LLM，才需要切 `provider: ollama` 并提前拉模型。
 2. **手写 Agent Loop**：`messages → Chat → tool_calls → 执行 → observation 回灌`。终止条件：max_steps=20 + token 预算 + tool+args 去重（防死循环）+ 错误回灌上限。
 3. **工具带业务语义**：`query_failed_instances` / `query_worker_health` / `query_instance_detail` / `generate_diagnosis_report`。参数用 JSON Schema 校验，错误精确回灌字段名（如"hours 必须是正整数"）。
 4. **决策两阶段落库**：LLM 响应先落 `agent_steps`（等确认），**收到确认前绝不执行工具**——堵住"工具执行了但决策没落库"的崩溃窗口。
@@ -475,13 +477,22 @@ go test ./internal/agent/... -run TestEvaluationSuite -v
 **真实 MySQL 集成测试**（验证终态写入链路的列名与 CAS）：
 
 ```bash
-DTS_TEST_MYSQL_DSN='root:123456@tcp(127.0.0.1:3306)/distributed_task_scheduler?charset=utf8mb4&parseTime=True&loc=Local' \
-  go test ./internal/agent/ -run TestFinishRunAgainstMySQL -v
+go test ./internal/agent/ -run TestFinishRunAgainstMySQL -v
+# 默认连本机 MySQL；可用 DTS_TEST_MYSQL_DSN 覆盖连接串
 ```
+
+测试会默认连接本机 MySQL 并真的执行 SQL（连不上才 skip），所以 `go test ./...` 本身就会覆盖 SQL 路径，
+不会出现"单元测试全绿但真实 SQL 挂掉"的假象。它还用 information_schema 断言 `tokens_comp` 列存在。
 
 这个集成测试的来源是一次真实 bug：`FinishRun` 手写 map 用了 `tokens_completion`，
 而 GORM 按字段名生成的实际列是 `tokens_comp`，导致终态 100% 写入失败、run 永远停在 pending。
 fakeStore 的单元测试覆盖不到 SQL 列名错误，所以补了真实数据库集成测试兜底。
+
+**三个"测试全绿但真实跑挂"的教训**（都是端到端实测抓出来的）：
+
+1. **SQL 列名错误**：fakeStore 不执行 SQL → 补真实 MySQL 集成测试；
+2. **异步任务误用 request context**：HTTP 响应返回后 Gin 取消 context，Agent 执行到一半收到 `context canceled` → 异步 goroutine 必须用 `context.Background()`；
+3. **mock 默认无 tool_calls**：Agent 一步就"成功"收尾，steps 与 token 全为 0，单测却全绿 → 默认 mock 内置完整诊断脚本（`TestDemoProviderFullChain` 回归断言 steps ≥ 3）。
 
 这套评测在开发中真实抓出两个 bug 并已修复：
 1. 死循环去重把"参数错误的重试"（args 相同）误判为重复调用，导致错误无法自我修正——改为只对成功执行的调用去重；

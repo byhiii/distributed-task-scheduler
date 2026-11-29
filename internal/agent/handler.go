@@ -38,7 +38,9 @@ func (h *Handler) Create(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, handler.Error(500, err.Error()))
 		return
 	}
-	h.launch(c.Request.Context(), run.ID)
+	// 异步任务必须用后台 context：request context 会在响应返回后被 Gin 取消，
+	// 传给 goroutine 会导致 Agent 执行到一半收到 context canceled 而失败。
+	h.launch(context.Background(), run.ID)
 	c.JSON(http.StatusOK, handler.Success(run))
 }
 
@@ -73,7 +75,7 @@ func (h *Handler) Resume(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, handler.Error(400, "无效的 run ID"))
 		return
 	}
-	if err := h.runtime.Resume(c.Request.Context(), id); err != nil {
+	if err := h.runtime.Resume(context.Background(), id); err != nil {
 		c.JSON(http.StatusBadRequest, handler.Error(400, err.Error()))
 		return
 	}

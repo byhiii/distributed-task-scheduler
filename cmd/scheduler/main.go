@@ -34,7 +34,9 @@ func buildProvider(cfg config.AgentConfig) agent.Provider {
 			ChatModel: cfg.ChatModel, EmbedModel: cfg.EmbedModel, Timeout: timeout,
 		}, "openai_compatible")
 	default:
-		return agent.NewMockProvider()
+		// 默认 demo mock：内置完整诊断脚本，断网也能演示工具调用、
+		// step 落库与 token 统计，而不是只走"直接收尾"的浅路径。
+		return agent.NewDemoMockProvider()
 	}
 }
 

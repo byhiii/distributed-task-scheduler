@@ -188,3 +188,85 @@ func TestProvider_DimensionMismatchMessage(t *testing.T) {
 		t.Fatal("维度错误消息不能为空")
 	}
 }
+
+// TestDemoProviderFullChain 是端到端浅路径 bug 的回归测试。
+// 之前 MockProvider 默认无 tool_calls，Agent 一步就收尾，steps 为空、
+// token 为 0，却仍报 success——单测全绿却没证明任何工具链路。
+// 这个测试断言 demo provider 必须真实经过多轮工具调用与落库。
+func TestDemoProviderFullChain(t *testing.T) {
+	store := newFakeStore()
+	var calls []string
+	tools := NewToolRegistry(
+		demoTool{name: "query_failed_instances", calls: &calls},
+		demoTool{name: "query_worker_health", calls: &calls},
+		reportTool{calls: &calls},
+	)
+	rt := NewRuntime(NewDemoMockProvider(), tools, store, DefaultLoopConfig())
+
+	if err := rt.Execute(context.Background(), 1); err != nil {
+		t.Fatalf("执行失败: %v", err)
+	}
+	if store.finishStatus != "success" {
+		t.Fatalf("终态: got %s want success", store.finishStatus)
+	}
+	// 关键断言：必须真实调用了工具，而不是直接收尾
+	if len(store.steps) < 3 {
+		t.Fatalf("steps 落库不足: got %d want >=3（浅路径 bug 会是 0）", len(store.steps))
+	}
+	if len(calls) < 3 {
+		t.Fatalf("工具调用不足: got %v want >=3", calls)
+	}
+	// 第一轮一次响应含 2 个 tool_call，验证不撞键、共享 step_index
+	step1 := 0
+	for _, s := range store.steps {
+		if s.StepIndex == 1 {
+			step1++
+		}
+	}
+	if step1 != 2 {
+		t.Fatalf("step 1 应有 2 个 call（多 tool_call），实际 %d", step1)
+	}
+	t.Logf("完整链路: %d steps, 工具调用 %v", len(store.steps), calls)
+}
+
+// reportTool 匹配真实 generate_diagnosis_report 的参数 schema（summary 字段）。
+type reportTool struct{ calls *[]string }
+
+func (t reportTool) Name() string        { return "generate_diagnosis_report" }
+func (t reportTool) Description() string { return "生成诊断报告" }
+func (t reportTool) HasSideEffect() bool { return true }
+func (t reportTool) Schema() ToolSchema {
+	return schema(t.Name(), t.Description(), map[string]any{
+		"summary": map[string]any{"type": "string"},
+	}, []string{"summary"})
+}
+func (t reportTool) Validate(args map[string]any) error {
+	_, err := strArg(args, "summary")
+	return err
+}
+func (t reportTool) Execute(_ context.Context, args map[string]any) (string, error) {
+	*t.calls = append(*t.calls, t.name())
+	return "报告已生成", nil
+}
+func (t reportTool) name() string { return "generate_diagnosis_report" }
+
+// demoTool 匹配 demo 脚本生成的参数，Validate 宽松，只统计调用。
+type demoTool struct {
+	name  string
+	calls *[]string
+}
+
+func (t demoTool) Name() string        { return t.name }
+func (t demoTool) Description() string { return "demo 工具" }
+func (t demoTool) HasSideEffect() bool { return false }
+func (t demoTool) Schema() ToolSchema {
+	return schema(t.name, t.Description(), map[string]any{
+		"hours": map[string]any{"type": "integer"},
+		"q":     map[string]any{"type": "string"},
+	}, []string{})
+}
+func (t demoTool) Validate(map[string]any) error { return nil }
+func (t demoTool) Execute(_ context.Context, _ map[string]any) (string, error) {
+	*t.calls = append(*t.calls, t.name)
+	return "demo result: " + t.name, nil
+}

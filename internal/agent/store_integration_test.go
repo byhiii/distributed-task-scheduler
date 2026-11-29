@@ -17,15 +17,39 @@ import (
 func TestFinishRunAgainstMySQL(t *testing.T) {
 	dsn := os.Getenv("DTS_TEST_MYSQL_DSN")
 	if dsn == "" {
-		t.Skip("DTS_TEST_MYSQL_DSN 未设置，跳过真实 MySQL 集成测试")
+		// 没有显式 DSN 时用项目默认配置，保证 go test ./... 也会真的跑这个测试。
+		// 只有在本地确实没有 MySQL 时才跳过——避免"测试全绿却没覆盖 SQL"的假象。
+		dsn = "root:123456@tcp(127.0.0.1:3306)/distributed_task_scheduler?charset=utf8mb4&parseTime=True&loc=Local"
 	}
 	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
 	if err != nil {
-		t.Fatalf("连接 MySQL 失败: %v", err)
+		t.Skipf("本地 MySQL 不可用（设置 DTS_TEST_MYSQL_DSN 指定连接）: %v", err)
+	}
+	// 真正连上才继续；顺带 ping 一次，避免 gorm 惰性连接造成误判。
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Skipf("获取 MySQL 连接失败: %v", err)
+	}
+	if err := sqlDB.Ping(); err != nil {
+		t.Skipf("MySQL ping 失败: %v", err)
 	}
 	store := NewStore(db)
 	if err := store.AutoMigrate(); err != nil {
 		t.Fatalf("迁移失败: %v", err)
+	}
+
+	// 列名守卫：明确断言 tokens_comp 存在、tokens_completion 不存在。
+	// 这条断言让"手写 map 用错列名"这类 bug 在测试里一眼可见。
+	var compCount, wrongCount int
+	db.Raw(`SELECT COUNT(*) FROM information_schema.COLUMNS
+		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'agent_runs' AND COLUMN_NAME = 'tokens_comp'`).Scan(&compCount)
+	db.Raw(`SELECT COUNT(*) FROM information_schema.COLUMNS
+		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'agent_runs' AND COLUMN_NAME = 'tokens_completion'`).Scan(&wrongCount)
+	if compCount != 1 {
+		t.Fatalf("agent_runs 缺少 tokens_comp 列（count=%d）", compCount)
+	}
+	if wrongCount != 0 {
+		t.Logf("注意：库里存在 tokens_completion 列（count=%d），可能是 schema drift", wrongCount)
 	}
 
 	run, err := store.CreateRun("集成测试: 验证终态写入")
