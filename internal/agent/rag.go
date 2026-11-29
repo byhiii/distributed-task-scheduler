@@ -12,7 +12,7 @@ import (
 )
 
 // KnowledgeChunk 是一条可检索的知识片段。
-// 本项目的语料来自 README 里记录的 10 个真实修复经验，作为失败案例库。
+// 语料来自 20 个真实 bug + 2 个流程问题 + 12 条文档约束，作为失败案例库。
 type KnowledgeChunk struct {
 	ID      string `json:"id"`
 	Title   string `json:"title"`
@@ -21,7 +21,7 @@ type KnowledgeChunk struct {
 	View    string `json:"view,omitempty"`   // 视角：现象/根因/修复/验证/约束
 }
 
-// knowledgeJSON 是从真实 bug 与文档约束派生的知识库（100 条，含溯源字段）。
+// knowledgeJSON 是从真实 bug 与文档约束派生的知识库（34 条，含 source 溯源）。
 //
 //go:embed knowledge/chunks.json
 var knowledgeJSON []byte
@@ -35,7 +35,7 @@ func loadDefaultKnowledge() []KnowledgeChunk {
 	return chunks
 }
 
-// DefaultKnowledge 是内置的故障修复案例库（从 JSON 加载，100 条含溯源字段）。
+// DefaultKnowledge 是内置的故障修复案例库（从 JSON 加载，34 条含溯源字段）。
 // RAG 与诊断场景挂钩：查到失败实例后，用错误现象检索"历史上这类问题怎么修的"。
 var DefaultKnowledge = loadDefaultKnowledge()
 

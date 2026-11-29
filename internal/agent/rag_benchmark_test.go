@@ -45,49 +45,54 @@ func TestRAGBenchmark(t *testing.T) {
 	}
 	t.Logf("知识库 %d 条，评测集 %d 条", len(DefaultKnowledge), len(cases))
 
-	// 域内：gold 按精确 chunk ID 判定（不按 source，避免同源副本作弊）
-	var inCases []ragEvalCase
-	for _, c := range cases {
-		if c.Type == "in_domain" {
-			inCases = append(inCases, c)
-		}
-	}
-	hit5, mrrSum, ndcgSum := 0, 0.0, 0.0
-	for _, c := range inCases {
-		res, err := idx.Search(ctx, c.Query, 10)
-		if err != nil {
-			t.Fatalf("检索 %s: %v", c.ID, err)
-		}
-		gold := map[string]bool{}
-		for _, g := range c.GoldIDs {
-			gold[g] = true
-		}
-		rank, dcg := 0, 0.0
-		for i, r := range res {
-			if gold[r.Chunk.ID] {
-				if rank == 0 {
-					rank = i + 1
-				}
-				dcg += 1.0 / math.Log2(float64(i+2))
+	// 域内：gold 按精确 chunk ID 判定；按 split 分别报告，test 为真正 held-out。
+	for _, split := range []string{"train", "dev", "test"} {
+		var inCases []ragEvalCase
+		for _, c := range cases {
+			if c.Type == "in_domain" && c.Split == split {
+				inCases = append(inCases, c)
 			}
 		}
-		if rank > 0 {
-			mrrSum += 1.0 / float64(rank)
-			if rank <= 5 {
-				hit5++
-				idcg := 0.0
-				for i := 0; i < 5; i++ {
-					idcg += 1.0 / math.Log2(float64(i+2))
+		if len(inCases) == 0 {
+			continue
+		}
+		hit5, mrrSum, ndcgSum := 0, 0.0, 0.0
+		for _, c := range inCases {
+			res, err := idx.Search(ctx, c.Query, 10)
+			if err != nil {
+				t.Fatalf("检索 %s: %v", c.ID, err)
+			}
+			gold := map[string]bool{}
+			for _, g := range c.GoldIDs {
+				gold[g] = true
+			}
+			rank, dcg := 0, 0.0
+			for i, r := range res {
+				if gold[r.Chunk.ID] {
+					if rank == 0 {
+						rank = i + 1
+					}
+					dcg += 1.0 / math.Log2(float64(i+2))
 				}
-				ndcgSum += dcg / idcg
+			}
+			if rank > 0 {
+				mrrSum += 1.0 / float64(rank)
+				if rank <= 5 {
+					hit5++
+					idcg := 0.0
+					for i := 0; i < 5; i++ {
+						idcg += 1.0 / math.Log2(float64(i+2))
+					}
+					ndcgSum += dcg / idcg
+				}
 			}
 		}
+		n := len(inCases)
+		recall := float64(hit5) / float64(n) * 100
+		lo, hi := wilsonInterval(hit5, n)
+		t.Logf("域内/%s(n=%d): Recall@5 %.1f%% [CI %.1f-%.1f] MRR@10 %.4f nDCG@5 %.4f",
+			split, n, recall, lo*100, hi*100, mrrSum/float64(n), ndcgSum/float64(n))
 	}
-	n := len(inCases)
-	recall := float64(hit5) / float64(n) * 100
-	lo, hi := wilsonInterval(hit5, n)
-	t.Logf("域内(n=%d): Recall@5 %.1f%% [CI %.1f-%.1f] MRR@10 %.4f nDCG@5 %.4f",
-		n, recall, lo*100, hi*100, mrrSum/float64(n), ndcgSum/float64(n))
 
 	// 域外：低于阈值才算正确拒绝
 	var oodCases []ragEvalCase

@@ -1,71 +1,71 @@
-{"id": "ragq-000-0", "query": "线上出现 多调度中心重复调度：持锁区间改为覆盖下发到终态落库的完整，该怎么处理？", "gold_ids": ["fix-01"], "source": "fix-01", "type": "in_domain", "split": "train"}
-{"id": "ragq-000-1", "query": "系统里有 多调度中心重复调度：持锁区间改为 的情况，有历史修复经验吗？", "gold_ids": ["fix-01"], "source": "fix-01", "type": "in_domain", "split": "train"}
-{"id": "ragq-001-0", "query": "线上出现 结果上报、超时巡检、用户取消三条路径并发改写同一条记录：，该怎么处理？", "gold_ids": ["fix-02"], "source": "fix-02", "type": "in_domain", "split": "train"}
-{"id": "ragq-001-1", "query": "系统里有 结果上报、超时巡检、用户取消三条 的情况，有历史修复经验吗？", "gold_ids": ["fix-02"], "source": "fix-02", "type": "in_domain", "split": "train"}
-{"id": "ragq-002-0", "query": "线上出现 任务执行极快时结果上报早于状态置 running：把状态，该怎么处理？", "gold_ids": ["fix-03"], "source": "fix-03", "type": "in_domain", "split": "train"}
-{"id": "ragq-002-1", "query": "系统里有 任务执行极快时结果上报早于状态置 的情况，有历史修复经验吗？", "gold_ids": ["fix-03"], "source": "fix-03", "type": "in_domain", "split": "train"}
-{"id": "ragq-003-0", "query": "线上出现 任务 fork 出子进程后超时取消只杀父进程：把子进程放，该怎么处理？", "gold_ids": ["fix-04"], "source": "fix-04", "type": "in_domain", "split": "train"}
-{"id": "ragq-003-1", "query": "系统里有 任务 fork 出子进程后超时取 的情况，有历史修复经验吗？", "gold_ids": ["fix-04"], "source": "fix-04", "type": "in_domain", "split": "train"}
-{"id": "ragq-004-0", "query": "线上出现 Worker 掉线后任务永久挂起：实现心跳巡检与指数退避，该怎么处理？", "gold_ids": ["fix-05"], "source": "fix-05", "type": "in_domain", "split": "train"}
-{"id": "ragq-004-1", "query": "系统里有 Worker 掉线后任务永久挂起 的情况，有历史修复经验吗？", "gold_ids": ["fix-05"], "source": "fix-05", "type": "in_domain", "split": "train"}
-{"id": "ragq-005-0", "query": "线上出现 任务成功率与延迟口径不对称：保证 success + f，该怎么处理？", "gold_ids": ["fix-06"], "source": "fix-06", "type": "in_domain", "split": "train"}
-{"id": "ragq-005-1", "query": "系统里有 任务成功率与延迟口径不对称：保证 的情况，有历史修复经验吗？", "gold_ids": ["fix-06"], "source": "fix-06", "type": "in_domain", "split": "train"}
-{"id": "ragq-006-0", "query": "线上出现 任务定义被删后 running 实例无人监控：启动时按 ，该怎么处理？", "gold_ids": ["fix-07"], "source": "fix-07", "type": "in_domain", "split": "train"}
-{"id": "ragq-006-1", "query": "系统里有 任务定义被删后 running  的情况，有历史修复经验吗？", "gold_ids": ["fix-07"], "source": "fix-07", "type": "in_domain", "split": "dev"}
-{"id": "ragq-007-0", "query": "线上出现 FinishRun 手写 map 用 tokens_co，该怎么处理？", "gold_ids": ["fix-08"], "source": "fix-08", "type": "in_domain", "split": "dev"}
-{"id": "ragq-007-1", "query": "系统里有 FinishRun 手写 map 的情况，有历史修复经验吗？", "gold_ids": ["fix-08"], "source": "fix-08", "type": "in_domain", "split": "dev"}
-{"id": "ragq-008-0", "query": "线上出现 HTTP 响应返回后 Gin 取消 request co，该怎么处理？", "gold_ids": ["fix-09"], "source": "fix-09", "type": "in_domain", "split": "dev"}
-{"id": "ragq-008-1", "query": "系统里有 HTTP 响应返回后 Gin 取 的情况，有历史修复经验吗？", "gold_ids": ["fix-09"], "source": "fix-09", "type": "in_domain", "split": "test"}
-{"id": "ragq-009-0", "query": "线上出现 MockProvider 默认无 tool_calls，，该怎么处理？", "gold_ids": ["fix-10"], "source": "fix-10", "type": "in_domain", "split": "test"}
-{"id": "ragq-009-1", "query": "系统里有 MockProvider 默认无 的情况，有历史修复经验吗？", "gold_ids": ["fix-10"], "source": "fix-10", "type": "in_domain", "split": "train"}
-{"id": "ragq-010-0", "query": "线上出现 oneLine 用 s[:200] 按字节切中文，从汉字，该怎么处理？", "gold_ids": ["fix-11"], "source": "fix-11", "type": "in_domain", "split": "train"}
-{"id": "ragq-010-1", "query": "系统里有 oneLine 用 s[:200 的情况，有历史修复经验吗？", "gold_ids": ["fix-11"], "source": "fix-11", "type": "in_domain", "split": "train"}
-{"id": "ragq-011-0", "query": "线上出现 看门狗自查发现实例终态后调 release，而 rele，该怎么处理？", "gold_ids": ["fix-13"], "source": "fix-13", "type": "in_domain", "split": "train"}
-{"id": "ragq-011-1", "query": "系统里有 看门狗自查发现实例终态后调 re 的情况，有历史修复经验吗？", "gold_ids": ["fix-13"], "source": "fix-13", "type": "in_domain", "split": "train"}
-{"id": "ragq-012-0", "query": "线上出现 重试 ID 用 %s-retry-%d 拼接，第二次重试，该怎么处理？", "gold_ids": ["fix-14"], "source": "fix-14", "type": "in_domain", "split": "train"}
-{"id": "ragq-012-1", "query": "系统里有 重试 ID 用 %s-retry 的情况，有历史修复经验吗？", "gold_ids": ["fix-14"], "source": "fix-14", "type": "in_domain", "split": "train"}
-{"id": "ragq-013-0", "query": "线上出现 主路径先置 running+deadline 再下发，重，该怎么处理？", "gold_ids": ["fix-15"], "source": "fix-15", "type": "in_domain", "split": "train"}
-{"id": "ragq-013-1", "query": "系统里有 主路径先置 running+de 的情况，有历史修复经验吗？", "gold_ids": ["fix-15"], "source": "fix-15", "type": "in_domain", "split": "train"}
-{"id": "ragq-014-0", "query": "线上出现 Worker 掉线批量清理绕过 finishInstan，该怎么处理？", "gold_ids": ["fix-16"], "source": "fix-16", "type": "in_domain", "split": "train"}
-{"id": "ragq-014-1", "query": "系统里有 Worker 掉线批量清理绕过  的情况，有历史修复经验吗？", "gold_ids": ["fix-16"], "source": "fix-16", "type": "in_domain", "split": "train"}
-{"id": "ragq-015-0", "query": "线上出现 看门狗 goroutine 读 instanceID 指，该怎么处理？", "gold_ids": ["fix-17"], "source": "fix-17", "type": "in_domain", "split": "train"}
-{"id": "ragq-015-1", "query": "系统里有 看门狗 goroutine 读  的情况，有历史修复经验吗？", "gold_ids": ["fix-17"], "source": "fix-17", "type": "in_domain", "split": "train"}
-{"id": "ragq-016-0", "query": "线上出现 finished_total 在 finishInsta，该怎么处理？", "gold_ids": ["fix-18"], "source": "fix-18", "type": "in_domain", "split": "train"}
-{"id": "ragq-016-1", "query": "系统里有 finished_total 在 的情况，有历史修复经验吗？", "gold_ids": ["fix-18"], "source": "fix-18", "type": "in_domain", "split": "dev"}
-{"id": "ragq-017-0", "query": "线上出现 RetryTask 创建新实例下发不经过 execute，该怎么处理？", "gold_ids": ["fix-19"], "source": "fix-19", "type": "in_domain", "split": "dev"}
-{"id": "ragq-017-1", "query": "系统里有 RetryTask 创建新实例下 的情况，有历史修复经验吗？", "gold_ids": ["fix-19"], "source": "fix-19", "type": "in_domain", "split": "dev"}
-{"id": "ragq-018-0", "query": "线上出现 config.json 密码清空后，Q() 客户端函数有，该怎么处理？", "gold_ids": ["fix-20"], "source": "fix-20", "type": "in_domain", "split": "dev"}
-{"id": "ragq-018-1", "query": "系统里有 config.json 密码清空 的情况，有历史修复经验吗？", "gold_ids": ["fix-20"], "source": "fix-20", "type": "in_domain", "split": "test"}
-{"id": "ragq-019-0", "query": "线上出现 Windows cmd 执行器下带引号的绝对路径被重复拼，该怎么处理？", "gold_ids": ["fix-21"], "source": "fix-21", "type": "in_domain", "split": "test"}
-{"id": "ragq-019-1", "query": "系统里有 Windows cmd 执行器下 的情况，有历史修复经验吗？", "gold_ids": ["fix-21"], "source": "fix-21", "type": "in_domain", "split": "train"}
-{"id": "ragq-020-0", "query": "线上出现 README 称分布式锁持锁区间已覆盖到终态落库，但代码，该怎么处理？", "gold_ids": ["fix-22"], "source": "fix-22", "type": "in_domain", "split": "train"}
-{"id": "ragq-020-1", "query": "系统里有 README 称分布式锁持锁区间 的情况，有历史修复经验吗？", "gold_ids": ["fix-22"], "source": "fix-22", "type": "in_domain", "split": "train"}
-{"id": "ragq-021-0", "query": "线上出现 evalCases 注释写 10 条、实际已扩到 20 ，该怎么处理？", "gold_ids": ["fix-23"], "source": "fix-23", "type": "in_domain", "split": "train"}
-{"id": "ragq-021-1", "query": "系统里有 evalCases 注释写 10 的情况，有历史修复经验吗？", "gold_ids": ["fix-23"], "source": "fix-23", "type": "in_domain", "split": "train"}
-{"id": "ragq-022-0", "query": "线上出现 单 Worker 串行执行，该怎么处理？", "gold_ids": ["constraint-01"], "source": "constraint-01", "type": "in_domain", "split": "train"}
-{"id": "ragq-022-1", "query": "系统里有 单 Worker 串行执行 的情况，有历史修复经验吗？", "gold_ids": ["constraint-01"], "source": "constraint-01", "type": "in_domain", "split": "train"}
-{"id": "ragq-023-0", "query": "线上出现 Scheduler 单点，该怎么处理？", "gold_ids": ["constraint-02"], "source": "constraint-02", "type": "in_domain", "split": "train"}
-{"id": "ragq-023-1", "query": "系统里有 Scheduler 单点 的情况，有历史修复经验吗？", "gold_ids": ["constraint-02"], "source": "constraint-02", "type": "in_domain", "split": "train"}
-{"id": "ragq-024-0", "query": "线上出现 路由策略为随机，该怎么处理？", "gold_ids": ["constraint-03"], "source": "constraint-03", "type": "in_domain", "split": "train"}
-{"id": "ragq-024-1", "query": "系统里有 路由策略为随机 的情况，有历史修复经验吗？", "gold_ids": ["constraint-03"], "source": "constraint-03", "type": "in_domain", "split": "train"}
-{"id": "ragq-025-0", "query": "线上出现 cron 精度为分钟级，该怎么处理？", "gold_ids": ["constraint-04"], "source": "constraint-04", "type": "in_domain", "split": "train"}
-{"id": "ragq-025-1", "query": "系统里有 cron 精度为分钟级 的情况，有历史修复经验吗？", "gold_ids": ["constraint-04"], "source": "constraint-04", "type": "in_domain", "split": "train"}
-{"id": "ragq-026-0", "query": "线上出现 无任务依赖，该怎么处理？", "gold_ids": ["constraint-05"], "source": "constraint-05", "type": "in_domain", "split": "train"}
-{"id": "ragq-026-1", "query": "系统里有 无任务依赖 的情况，有历史修复经验吗？", "gold_ids": ["constraint-05"], "source": "constraint-05", "type": "in_domain", "split": "dev"}
-{"id": "ragq-027-0", "query": "线上出现 无认证与限流，该怎么处理？", "gold_ids": ["constraint-06"], "source": "constraint-06", "type": "in_domain", "split": "dev"}
-{"id": "ragq-027-1", "query": "系统里有 无认证与限流 的情况，有历史修复经验吗？", "gold_ids": ["constraint-06"], "source": "constraint-06", "type": "in_domain", "split": "dev"}
-{"id": "ragq-028-0", "query": "线上出现 实时日志未实现，该怎么处理？", "gold_ids": ["constraint-07"], "source": "constraint-07", "type": "in_domain", "split": "dev"}
-{"id": "ragq-028-1", "query": "系统里有 实时日志未实现 的情况，有历史修复经验吗？", "gold_ids": ["constraint-07"], "source": "constraint-07", "type": "in_domain", "split": "test"}
-{"id": "ragq-029-0", "query": "线上出现 fencing token 未启用，该怎么处理？", "gold_ids": ["constraint-08"], "source": "constraint-08", "type": "in_domain", "split": "test"}
-{"id": "ragq-029-1", "query": "系统里有 fencing token 未启 的情况，有历史修复经验吗？", "gold_ids": ["constraint-08"], "source": "constraint-08", "type": "in_domain", "split": "train"}
-{"id": "ragq-030-0", "query": "线上出现 RAG 规模有限，该怎么处理？", "gold_ids": ["constraint-09"], "source": "constraint-09", "type": "in_domain", "split": "train"}
-{"id": "ragq-030-1", "query": "系统里有 RAG 规模有限 的情况，有历史修复经验吗？", "gold_ids": ["constraint-09"], "source": "constraint-09", "type": "in_domain", "split": "train"}
-{"id": "ragq-031-0", "query": "线上出现 外部副作用 pending 状态机未实现，该怎么处理？", "gold_ids": ["constraint-10"], "source": "constraint-10", "type": "in_domain", "split": "train"}
-{"id": "ragq-031-1", "query": "系统里有 外部副作用 pending 状态 的情况，有历史修复经验吗？", "gold_ids": ["constraint-10"], "source": "constraint-10", "type": "in_domain", "split": "train"}
-{"id": "ragq-032-0", "query": "线上出现 Agent Loop 内联 Scheduler，该怎么处理？", "gold_ids": ["constraint-11"], "source": "constraint-11", "type": "in_domain", "split": "train"}
-{"id": "ragq-032-1", "query": "系统里有 Agent Loop 内联 Sc 的情况，有历史修复经验吗？", "gold_ids": ["constraint-11"], "source": "constraint-11", "type": "in_domain", "split": "train"}
-{"id": "ragq-033-0", "query": "线上出现 评测集指标口径，该怎么处理？", "gold_ids": ["constraint-12"], "source": "constraint-12", "type": "in_domain", "split": "train"}
-{"id": "ragq-033-1", "query": "系统里有 评测集指标口径 的情况，有历史修复经验吗？", "gold_ids": ["constraint-12"], "source": "constraint-12", "type": "in_domain", "split": "train"}
+{"id": "ragq-000-0", "query": "线上出现 多调度中心重复调度：持锁区间改为覆盖下发到终态落库的完整，该怎么处理？", "gold_ids": ["fix-01"], "source": "commit:3fc83bd", "type": "in_domain", "split": "train"}
+{"id": "ragq-000-1", "query": "系统里有 多调度中心重复调度：持锁区间改为 的情况，有历史修复经验吗？", "gold_ids": ["fix-01"], "source": "commit:3fc83bd", "type": "in_domain", "split": "train"}
+{"id": "ragq-001-0", "query": "线上出现 结果上报、超时巡检、用户取消三条路径并发改写同一条记录：，该怎么处理？", "gold_ids": ["fix-02"], "source": "commit:3fc83bd", "type": "in_domain", "split": "train"}
+{"id": "ragq-001-1", "query": "系统里有 结果上报、超时巡检、用户取消三条 的情况，有历史修复经验吗？", "gold_ids": ["fix-02"], "source": "commit:3fc83bd", "type": "in_domain", "split": "train"}
+{"id": "ragq-002-0", "query": "线上出现 任务执行极快时结果上报早于状态置 running：把状态，该怎么处理？", "gold_ids": ["fix-03"], "source": "commit:3fc83bd", "type": "in_domain", "split": "train"}
+{"id": "ragq-002-1", "query": "系统里有 任务执行极快时结果上报早于状态置 的情况，有历史修复经验吗？", "gold_ids": ["fix-03"], "source": "commit:3fc83bd", "type": "in_domain", "split": "train"}
+{"id": "ragq-003-0", "query": "线上出现 任务 fork 出子进程后超时取消只杀父进程：把子进程放，该怎么处理？", "gold_ids": ["fix-04"], "source": "commit:3fc83bd", "type": "in_domain", "split": "train"}
+{"id": "ragq-003-1", "query": "系统里有 任务 fork 出子进程后超时取 的情况，有历史修复经验吗？", "gold_ids": ["fix-04"], "source": "commit:3fc83bd", "type": "in_domain", "split": "train"}
+{"id": "ragq-004-0", "query": "线上出现 Worker 掉线后任务永久挂起：实现心跳巡检与指数退避，该怎么处理？", "gold_ids": ["fix-05"], "source": "commit:411ab90", "type": "in_domain", "split": "train"}
+{"id": "ragq-004-1", "query": "系统里有 Worker 掉线后任务永久挂起 的情况，有历史修复经验吗？", "gold_ids": ["fix-05"], "source": "commit:411ab90", "type": "in_domain", "split": "train"}
+{"id": "ragq-005-0", "query": "线上出现 任务成功率与延迟口径不对称：保证 success + f，该怎么处理？", "gold_ids": ["fix-06"], "source": "commit:3fc83bd", "type": "in_domain", "split": "train"}
+{"id": "ragq-005-1", "query": "系统里有 任务成功率与延迟口径不对称：保证 的情况，有历史修复经验吗？", "gold_ids": ["fix-06"], "source": "commit:3fc83bd", "type": "in_domain", "split": "train"}
+{"id": "ragq-006-0", "query": "线上出现 任务定义被删后 running 实例无人监控：启动时按 ，该怎么处理？", "gold_ids": ["fix-07"], "source": "commit:7bff982", "type": "in_domain", "split": "train"}
+{"id": "ragq-006-1", "query": "系统里有 任务定义被删后 running  的情况，有历史修复经验吗？", "gold_ids": ["fix-07"], "source": "commit:7bff982", "type": "in_domain", "split": "train"}
+{"id": "ragq-007-0", "query": "线上出现 FinishRun 手写 map 用 tokens_co，该怎么处理？", "gold_ids": ["fix-08"], "source": "commit:88b4918", "type": "in_domain", "split": "train"}
+{"id": "ragq-007-1", "query": "系统里有 FinishRun 手写 map 的情况，有历史修复经验吗？", "gold_ids": ["fix-08"], "source": "commit:88b4918", "type": "in_domain", "split": "train"}
+{"id": "ragq-008-0", "query": "线上出现 HTTP 响应返回后 Gin 取消 request co，该怎么处理？", "gold_ids": ["fix-09"], "source": "commit:0e7211b", "type": "in_domain", "split": "train"}
+{"id": "ragq-008-1", "query": "系统里有 HTTP 响应返回后 Gin 取 的情况，有历史修复经验吗？", "gold_ids": ["fix-09"], "source": "commit:0e7211b", "type": "in_domain", "split": "train"}
+{"id": "ragq-009-0", "query": "线上出现 MockProvider 默认无 tool_calls，，该怎么处理？", "gold_ids": ["fix-10"], "source": "commit:0e7211b", "type": "in_domain", "split": "train"}
+{"id": "ragq-009-1", "query": "系统里有 MockProvider 默认无 的情况，有历史修复经验吗？", "gold_ids": ["fix-10"], "source": "commit:0e7211b", "type": "in_domain", "split": "train"}
+{"id": "ragq-010-0", "query": "线上出现 oneLine 用 s[:200] 按字节切中文，从汉字，该怎么处理？", "gold_ids": ["fix-11"], "source": "commit:4b28880", "type": "in_domain", "split": "train"}
+{"id": "ragq-010-1", "query": "系统里有 oneLine 用 s[:200 的情况，有历史修复经验吗？", "gold_ids": ["fix-11"], "source": "commit:4b28880", "type": "in_domain", "split": "train"}
+{"id": "ragq-011-0", "query": "线上出现 看门狗自查发现实例终态后调 release，而 rele，该怎么处理？", "gold_ids": ["fix-13"], "source": "commit:929c6b3", "type": "in_domain", "split": "train"}
+{"id": "ragq-011-1", "query": "系统里有 看门狗自查发现实例终态后调 re 的情况，有历史修复经验吗？", "gold_ids": ["fix-13"], "source": "commit:929c6b3", "type": "in_domain", "split": "train"}
+{"id": "ragq-012-0", "query": "线上出现 重试 ID 用 %s-retry-%d 拼接，第二次重试，该怎么处理？", "gold_ids": ["fix-14"], "source": "commit:5989b54", "type": "in_domain", "split": "train"}
+{"id": "ragq-012-1", "query": "系统里有 重试 ID 用 %s-retry 的情况，有历史修复经验吗？", "gold_ids": ["fix-14"], "source": "commit:5989b54", "type": "in_domain", "split": "train"}
+{"id": "ragq-013-0", "query": "线上出现 主路径先置 running+deadline 再下发，重，该怎么处理？", "gold_ids": ["fix-15"], "source": "commit:b27d1ec", "type": "in_domain", "split": "train"}
+{"id": "ragq-013-1", "query": "系统里有 主路径先置 running+de 的情况，有历史修复经验吗？", "gold_ids": ["fix-15"], "source": "commit:b27d1ec", "type": "in_domain", "split": "train"}
+{"id": "ragq-014-0", "query": "线上出现 Worker 掉线批量清理绕过 finishInstan，该怎么处理？", "gold_ids": ["fix-16"], "source": "commit:929c6b3", "type": "in_domain", "split": "train"}
+{"id": "ragq-014-1", "query": "系统里有 Worker 掉线批量清理绕过  的情况，有历史修复经验吗？", "gold_ids": ["fix-16"], "source": "commit:929c6b3", "type": "in_domain", "split": "train"}
+{"id": "ragq-015-0", "query": "线上出现 看门狗 goroutine 读 instanceID 指，该怎么处理？", "gold_ids": ["fix-17"], "source": "commit:929c6b3", "type": "in_domain", "split": "train"}
+{"id": "ragq-015-1", "query": "系统里有 看门狗 goroutine 读  的情况，有历史修复经验吗？", "gold_ids": ["fix-17"], "source": "commit:929c6b3", "type": "in_domain", "split": "train"}
+{"id": "ragq-016-0", "query": "线上出现 finished_total 在 finishInsta，该怎么处理？", "gold_ids": ["fix-18"], "source": "commit:929c6b3", "type": "in_domain", "split": "train"}
+{"id": "ragq-016-1", "query": "系统里有 finished_total 在 的情况，有历史修复经验吗？", "gold_ids": ["fix-18"], "source": "commit:929c6b3", "type": "in_domain", "split": "train"}
+{"id": "ragq-017-0", "query": "线上出现 RetryTask 创建新实例下发不经过 execute，该怎么处理？", "gold_ids": ["fix-19"], "source": "commit:929c6b3", "type": "in_domain", "split": "dev"}
+{"id": "ragq-017-1", "query": "系统里有 RetryTask 创建新实例下 的情况，有历史修复经验吗？", "gold_ids": ["fix-19"], "source": "commit:929c6b3", "type": "in_domain", "split": "dev"}
+{"id": "ragq-018-0", "query": "线上出现 config.json 密码清空后，Q() 客户端函数有，该怎么处理？", "gold_ids": ["fix-20"], "source": "commit:049f466", "type": "in_domain", "split": "dev"}
+{"id": "ragq-018-1", "query": "系统里有 config.json 密码清空 的情况，有历史修复经验吗？", "gold_ids": ["fix-20"], "source": "commit:049f466", "type": "in_domain", "split": "dev"}
+{"id": "ragq-019-0", "query": "线上出现 Windows cmd 执行器下带引号的绝对路径被重复拼，该怎么处理？", "gold_ids": ["fix-21"], "source": "commit:README", "type": "in_domain", "split": "dev"}
+{"id": "ragq-019-1", "query": "系统里有 Windows cmd 执行器下 的情况，有历史修复经验吗？", "gold_ids": ["fix-21"], "source": "commit:README", "type": "in_domain", "split": "dev"}
+{"id": "ragq-020-0", "query": "线上出现 README 称分布式锁持锁区间已覆盖到终态落库，但代码，该怎么处理？", "gold_ids": ["fix-22"], "source": "commit:e9156c2", "type": "in_domain", "split": "dev"}
+{"id": "ragq-020-1", "query": "系统里有 README 称分布式锁持锁区间 的情况，有历史修复经验吗？", "gold_ids": ["fix-22"], "source": "commit:e9156c2", "type": "in_domain", "split": "dev"}
+{"id": "ragq-021-0", "query": "线上出现 evalCases 注释写 10 条、实际已扩到 20 ，该怎么处理？", "gold_ids": ["fix-23"], "source": "commit:33ad84d", "type": "in_domain", "split": "dev"}
+{"id": "ragq-021-1", "query": "系统里有 evalCases 注释写 10 的情况，有历史修复经验吗？", "gold_ids": ["fix-23"], "source": "commit:33ad84d", "type": "in_domain", "split": "dev"}
+{"id": "ragq-022-0", "query": "线上出现 单 Worker 串行执行，该怎么处理？", "gold_ids": ["constraint-01"], "source": "README:已知限制", "type": "in_domain", "split": "dev"}
+{"id": "ragq-022-1", "query": "系统里有 单 Worker 串行执行 的情况，有历史修复经验吗？", "gold_ids": ["constraint-01"], "source": "README:已知限制", "type": "in_domain", "split": "dev"}
+{"id": "ragq-023-0", "query": "线上出现 Scheduler 单点，该怎么处理？", "gold_ids": ["constraint-02"], "source": "README:已知限制", "type": "in_domain", "split": "dev"}
+{"id": "ragq-023-1", "query": "系统里有 Scheduler 单点 的情况，有历史修复经验吗？", "gold_ids": ["constraint-02"], "source": "README:已知限制", "type": "in_domain", "split": "dev"}
+{"id": "ragq-024-0", "query": "线上出现 路由策略为随机，该怎么处理？", "gold_ids": ["constraint-03"], "source": "README:已知限制", "type": "in_domain", "split": "test"}
+{"id": "ragq-024-1", "query": "系统里有 路由策略为随机 的情况，有历史修复经验吗？", "gold_ids": ["constraint-03"], "source": "README:已知限制", "type": "in_domain", "split": "test"}
+{"id": "ragq-025-0", "query": "线上出现 cron 精度为分钟级，该怎么处理？", "gold_ids": ["constraint-04"], "source": "README:已知限制", "type": "in_domain", "split": "test"}
+{"id": "ragq-025-1", "query": "系统里有 cron 精度为分钟级 的情况，有历史修复经验吗？", "gold_ids": ["constraint-04"], "source": "README:已知限制", "type": "in_domain", "split": "test"}
+{"id": "ragq-026-0", "query": "线上出现 无任务依赖，该怎么处理？", "gold_ids": ["constraint-05"], "source": "README:已知限制", "type": "in_domain", "split": "test"}
+{"id": "ragq-026-1", "query": "系统里有 无任务依赖 的情况，有历史修复经验吗？", "gold_ids": ["constraint-05"], "source": "README:已知限制", "type": "in_domain", "split": "test"}
+{"id": "ragq-027-0", "query": "线上出现 无认证与限流，该怎么处理？", "gold_ids": ["constraint-06"], "source": "README:已知限制", "type": "in_domain", "split": "test"}
+{"id": "ragq-027-1", "query": "系统里有 无认证与限流 的情况，有历史修复经验吗？", "gold_ids": ["constraint-06"], "source": "README:已知限制", "type": "in_domain", "split": "test"}
+{"id": "ragq-028-0", "query": "线上出现 实时日志未实现，该怎么处理？", "gold_ids": ["constraint-07"], "source": "README:已知限制", "type": "in_domain", "split": "test"}
+{"id": "ragq-028-1", "query": "系统里有 实时日志未实现 的情况，有历史修复经验吗？", "gold_ids": ["constraint-07"], "source": "README:已知限制", "type": "in_domain", "split": "test"}
+{"id": "ragq-029-0", "query": "线上出现 fencing token 未启用，该怎么处理？", "gold_ids": ["constraint-08"], "source": "README:已知限制", "type": "in_domain", "split": "test"}
+{"id": "ragq-029-1", "query": "系统里有 fencing token 未启 的情况，有历史修复经验吗？", "gold_ids": ["constraint-08"], "source": "README:已知限制", "type": "in_domain", "split": "test"}
+{"id": "ragq-030-0", "query": "线上出现 RAG 规模有限，该怎么处理？", "gold_ids": ["constraint-09"], "source": "README:已知限制", "type": "in_domain", "split": "test"}
+{"id": "ragq-030-1", "query": "系统里有 RAG 规模有限 的情况，有历史修复经验吗？", "gold_ids": ["constraint-09"], "source": "README:已知限制", "type": "in_domain", "split": "test"}
+{"id": "ragq-031-0", "query": "线上出现 外部副作用 pending 状态机未实现，该怎么处理？", "gold_ids": ["constraint-10"], "source": "README:已知限制", "type": "in_domain", "split": "test"}
+{"id": "ragq-031-1", "query": "系统里有 外部副作用 pending 状态 的情况，有历史修复经验吗？", "gold_ids": ["constraint-10"], "source": "README:已知限制", "type": "in_domain", "split": "test"}
+{"id": "ragq-032-0", "query": "线上出现 Agent Loop 内联 Scheduler，该怎么处理？", "gold_ids": ["constraint-11"], "source": "README:已知限制", "type": "in_domain", "split": "test"}
+{"id": "ragq-032-1", "query": "系统里有 Agent Loop 内联 Sc 的情况，有历史修复经验吗？", "gold_ids": ["constraint-11"], "source": "README:已知限制", "type": "in_domain", "split": "test"}
+{"id": "ragq-033-0", "query": "线上出现 评测集指标口径，该怎么处理？", "gold_ids": ["constraint-12"], "source": "README:已知限制", "type": "in_domain", "split": "test"}
+{"id": "ragq-033-1", "query": "系统里有 评测集指标口径 的情况，有历史修复经验吗？", "gold_ids": ["constraint-12"], "source": "README:已知限制", "type": "in_domain", "split": "test"}
 {"id": "ood-000", "query": "Kubernetes HPA 如何配置扩缩容阈值", "gold_ids": [], "source": "ood", "type": "ood", "split": "test"}
 {"id": "ood-001", "query": "MySQL 8.0 的 redo log 和 binlog 区别", "gold_ids": [], "source": "ood", "type": "ood", "split": "test"}
 {"id": "ood-002", "query": "React useEffect 依赖数组怎么填", "gold_ids": [], "source": "ood", "type": "ood", "split": "test"}

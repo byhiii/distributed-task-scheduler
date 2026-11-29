@@ -181,7 +181,7 @@ type oaiEmbeddingResponse struct {
 // Embed 调用 /embeddings。
 func (p *OpenAIProvider) Embed(ctx context.Context, texts []string) ([][]float32, error) {
 	// 分批：多数 OpenAI 兼容端点限制单次 embedding 的 input 数量（千问平台为 20）。
-	// 知识库扩到 100 条后单次请求会 HTTP 400，必须分批再按序拼装。
+	// 单批超过端点上限（千问为 20）会 HTTP 400，必须分批再按序拼装。
 	const embedBatchSize = 20
 	if len(texts) == 0 {
 		return nil, nil
