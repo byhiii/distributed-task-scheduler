@@ -320,6 +320,35 @@ pending ──▶ running ──┬──▶ success
 success + failed + canceled == finished_total <= job_total
 ```
 
+### Agent Runtime 指标
+
+| 指标 | 类型 | 含义 |
+|------|------|------|
+| `agent_run_total{status}` | Counter | Agent run 按终态计数，任务成功率 SLI 的分子分母 |
+| `agent_resume_total` | Counter | 断点续跑触发次数，反映运行时稳定性 |
+| `agent_tokens_total{type}` | Counter | prompt / completion token 消耗，成本治理核心 |
+| `agent_tokens_per_run` | Histogram | 单 run token 分布，用于成本闸门与异常检测 |
+| `agent_tool_total{tool,status}` | Counter | 工具调用成功/失败，工具失败率 SLI |
+| `agent_tool_retry_total{tool}` | Counter | 参数/格式错误回灌次数，>2 次触发告警 |
+| `agent_phase_duration_seconds{phase}` | Histogram | llm / tool / persist 分阶段耗时，定位 P99 长尾 |
+| `agent_decision_lost_total` | Counter | 决策落库失败、拒绝执行工具的次数 |
+
+所有指标都在真实代码路径埋点，且 `agent_run_total` 只在 CAS 终态写入成功时计数，避免并发重复结算。
+
+### SLO 与错误预算
+
+按 Google SRE 实践定义三个核心 SLI/SLO（30 天滚动窗口，内部目标比对外更严格）：
+
+| SLI | 定义（PromQL） | SLO | 错误预算 |
+|---|---|---|---|
+| Agent 任务成功率 | `sum(rate(agent_run_total{status="success"}[30d])) / sum(rate(agent_run_total[30d]))` | ≥ 99% | 30 天内允许 1% 的 run 失败 |
+| 调度延迟 | `histogram_quantile(0.99, sum(rate(scheduler_job_duration_seconds_bucket[30d])) by (le))` | < 200ms | P99 超过 200ms 即消耗预算 |
+| 服务可用性 | `sum(rate(http_requests_total{status!~"5.."}[30d])) / sum(rate(http_requests_total[30d]))` | ≥ 99.9% | 30 天约 43 分钟不可用 |
+
+**错误预算政策**：预算消耗 < 50% 正常迭代；50%~100% 暂停非必要变更；耗尽则冻结发布、专注可靠性。告警采用多窗口多燃烧速率（14.4×/5min、6×/1h、3×/6h、1×/3d），减少误报。
+
+> 说明：本项目的定位是个人演示项目，SLO 用于展示工程方法论，并非对外承诺（SLA）。99.9%→99.99% 的成本差通常在一个数量级，个人项目定 99.9% 是合理的工作点。
+
 ## 测试
 
 ```bash
@@ -433,9 +462,21 @@ curl -X POST localhost:8080/api/v1/runs/1/resume
 curl localhost:8080/api/v1/runs/1   # 观察 status 与 steps
 ```
 
-### 已实测的恢复不变量（回归测试）
+### 评测集与回归测试
 
-`go test ./internal/agent/...` 覆盖：一次响应返回 2+ tool_call 不撞唯一键、决策落库失败绝不执行工具、乱序上报时连续前缀正确、恢复时重放已落库决策不重调 LLM。
+`internal/agent/eval_test.go` 包含 10 条手工标注的评测样本（`TestEvaluationSuite`），覆盖：单次/多工具调用、参数错误自我修正、缺必填字段、非法 JSON、不存在的工具、死循环去重、直接回答、副作用幂等、连续错误达到上限。
+
+实测结果：**任务完成率 100%，工具选择准确率 100%（9/9）**。
+
+```bash
+go test ./internal/agent/... -run TestEvaluationSuite -v
+```
+
+这套评测在开发中真实抓出两个 bug 并已修复：
+1. 死循环去重把"参数错误的重试"（args 相同）误判为重复调用，导致错误无法自我修正——改为只对成功执行的调用去重；
+2. 终态落库后 `finish()` 返回 nil，调用方误以为"继续下一步"，导致 run 已被判定失败却继续调 LLM 覆盖终态——改用 `ErrRunFinished` 哨兵立即终止循环。
+
+恢复不变量另有专门回归：一次响应返回 2+ tool_call 不撞唯一键、决策落库失败绝不执行工具、乱序上报时连续前缀正确、恢复时重放已落库决策不重调 LLM。
 
 ## 已知限制
 

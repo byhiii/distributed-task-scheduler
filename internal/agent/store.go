@@ -29,6 +29,9 @@ var (
 	ErrRunNotFound  = errors.New("run 不存在")
 	ErrEpochStale   = errors.New("epoch 已过期（旧 Worker 的写入被拒）")
 	ErrDecisionLost = errors.New("决策落库失败，禁止执行工具")
+	// ErrRunFinished 是内部哨兵：终态已落库，必须立即终止循环。
+	// finish() 成功时返回它而不是 nil，否则调用方会误以为"继续下一步"。
+	ErrRunFinished = errors.New("run 已终结")
 )
 
 // Store 负责 run / step / 工具幂等缓存的持久化。
