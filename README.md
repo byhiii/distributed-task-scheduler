@@ -1,6 +1,6 @@
 # 分布式任务调度平台 / Agent Runtime
 
-基于 gRPC 双向流的分布式定时任务调度系统，并在其上构建了**面向生产可靠性的 Agent Runtime**：基于 OpenAI 兼容协议实现 Agent Loop、Function Calling、决策落库与断点续跑。调度中心（Scheduler）与执行器（Worker）之间通过长连接通信，支持任务下发、结果上报、心跳保活、超时取消与失败重试。
+基于 gRPC 双向流的分布式定时任务调度系统，并在其上构建了**面向生产可靠性的 Agent Runtime**：基于 OpenAI 兼容协议实现 Agent Loop、Function Calling、决策落库与断点续跑。调度中心（Scheduler）与执行器（Worker）之间通过长连接通信，支持任务下发、结果上报、心跳保活、超时终止与失败重试。
 
 > **本文档只描述已实现并经过验证的行为。** 未实现的能力统一列在「已知限制」与「后续计划」中，
 > 不做超出实现的宣称。测试与压测数据均附有复现命令，详见 [`docs/BENCHMARK.md`](docs/BENCHMARK.md)。
