@@ -41,7 +41,7 @@ func evalCall(id, tool, args string) ToolCall {
 	return ToolCall{ID: id, Name: tool, Arguments: json.RawMessage(args)}
 }
 
-// evalCases 是 10 条覆盖典型/边界场景的评测集。
+// evalCases 是 20 条覆盖典型/边界场景的评测集。
 func evalCases() []evalCase {
 	return []evalCase{
 		{
