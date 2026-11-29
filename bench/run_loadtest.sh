@@ -55,7 +55,7 @@ RC=$?
 
 echo
 echo "=== 一致性检查 ==="
-Q() { mysql -h 127.0.0.1 -uroot -p123456 -D distributed_task_scheduler -N -B -e "$1" 2>/dev/null; }
+Q() { mysql -h 127.0.0.1 -uroot -p"${DTS_MYSQL_PASSWORD:-123456}" -D distributed_task_scheduler -N -B -e "$1" 2>/dev/null; }
 echo "  结果上报被丢弃: $(grep -c '忽略本次结果上报' /tmp/lt_sched.log 2>/dev/null)"
 echo "  心跳误判离线:   $(grep -c '心跳超时，判定离线' /tmp/lt_sched.log 2>/dev/null)"
 echo "  锁丢失告警:     $(grep -c '分布式锁已丢失' /tmp/lt_sched.log 2>/dev/null)"

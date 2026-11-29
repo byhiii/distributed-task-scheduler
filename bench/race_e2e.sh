@@ -22,7 +22,7 @@ trap cleanup EXIT
 # 先确保端口干净
 pkill -9 -x scheduler 2>/dev/null; pkill -9 -x worker 2>/dev/null; sleep 1
 
-Q() { mysql -h 127.0.0.1 -uroot -p123456 -D distributed_task_scheduler -N -B -e "$1" 2>/dev/null; }
+Q() { mysql -h 127.0.0.1 -uroot -p"${DTS_MYSQL_PASSWORD:-123456}" -D distributed_task_scheduler -N -B -e "$1" 2>/dev/null; }
 
 echo "=== 端口占用检查 ==="
 ss -ltn 2>/dev/null | grep -E ":8080|:50051" && echo "  !! 端口被占用，终止" && exit 1
@@ -37,7 +37,7 @@ echo
 echo "=== 清理测试数据 ==="
 # 只清理本脚本自己创建的任务（名字前缀），不要用 job_id >= N 这种
 # 全库破坏性条件——那会误删同库中其它任务的实例。
-mysql -h 127.0.0.1 -uroot -p123456 -D distributed_task_scheduler -N -B -e "
+mysql -h 127.0.0.1 -uroot -p"${DTS_MYSQL_PASSWORD:-123456}" -D distributed_task_scheduler -N -B -e "
   DELETE FROM job_instances WHERE job_id IN (SELECT id FROM jobs WHERE name LIKE 'CONC-%');
   DELETE FROM jobs WHERE name LIKE 'CONC-%';" 2>/dev/null
 # 上面已按名字前缀清理，此处不再按 id 区间删任务定义
