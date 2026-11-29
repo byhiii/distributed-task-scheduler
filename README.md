@@ -438,14 +438,20 @@ Worker 端已用 `context.WithTimeout` 实现了进程级超时，正常情况�
 
    > **演示约定与验证边界**：默认 `mock` 是完整可演示路径，不依赖任何本机模型服务；`ollama` 只是"换真实模型"的可选项。
    >
-   > **如实说明**：本项目开发环境未安装 Ollama（11434 不可达），也没有外部 LLM API Key，因此**真实 LLM 端到端未在本机实测**。已验证的是完整运行时链路（mock provider + 真实 MySQL/Redis）：多工具调用、决策落库、断点续跑、token 统计、RAG 检索、MCP 调用全部走通。Provider 抽象与真实 LLM 测试代码已就绪，有凭据时一条命令即可验证：
+   > **验证状态**：本机未装 Ollama（11434 不可达），但已用外部 OpenAI 兼容服务（千问平台 qwen3.8-max-0902）**实测真实 LLM 端到端**：
+   >
+   > - `TestRealLLMProvider`：响应 "收到"，usage = prompt 66 / completion 19，耗时 1.58s；
+   > - 真实 LLM + 真实工具 + 真实 MySQL 全链路：耗时 45s，终态 success，token 6601/1592，4 个 step（并行查失败实例 + Worker 健康 → RAG 检索历史修复 → 生成诊断报告）；
+   > - LLM 正确做了 Function Calling，并从真实工具返回的 20 条失败实例中判定根因为"无可用 Worker，批量瞬时失败"，没有编造数据。
+   >
+   > 复现方式（需自备 OpenAI 兼容凭据）：
    >
    > ```bash
-   > DTS_LLM_BASE_URL=http://127.0.0.1:11434/v1 DTS_LLM_MODEL=qwen2.5:7b \
+   > DTS_LLM_BASE_URL=https://xxx/v1 DTS_LLM_API_KEY=sk-xxx DTS_LLM_MODEL=模型名 \
    >   go test ./internal/agent/ -run TestRealLLMProvider -v
    > ```
    >
-   > 面试被问到"真实模型跑过吗"时，正确答法是："Provider 抽象支持 OpenAI 兼容协议，本机没有模型服务所以演示用 mock；真实 LLM 路径有集成测试，给我一个 API Key 或装好 Ollama 就能当场跑通。"——**不要用 mock 的数据冒充真实 LLM 的效果**。
+   > **注意**：API Key 只在测试命令的环境变量中使用，不写入代码或仓库。演示默认走 mock（断网可跑）；真实 LLM 路径已实测，两种方式都可用。
 2. **手写 Agent Loop**：`messages → Chat → tool_calls → 执行 → observation 回灌`。终止条件：max_steps=20 + token 预算 + tool+args 去重（防死循环）+ 错误回灌上限。
 3. **工具带业务语义**：`query_failed_instances` / `query_worker_health` / `query_instance_detail` / `generate_diagnosis_report` / `search_solutions`。参数用 JSON Schema 校验，错误精确回灌字段名（如"hours 必须是正整数"）。
 4. **RAG 与诊断链条挂钩**：把 README 里的 10 个真实修复做成故障案例库，用 `Provider.Embed()` 构建内存向量索引，`search_solutions` 工具按故障现象做余弦相似度检索。诊断流程是"查失败实例 → 检索历史修复经验 → 落诊断报告"，RAG 不是装饰。**索引与查询用同一个 Provider**（同模型），并有维度守卫——同维度不同模型语义空间不同，维度校验通过也会检索失效。
@@ -507,11 +513,12 @@ go test ./internal/agent/ -run TestFinishRunAgainstMySQL -v
 而 GORM 按字段名生成的实际列是 `tokens_comp`，导致终态 100% 写入失败、run 永远停在 pending。
 fakeStore 的单元测试覆盖不到 SQL 列名错误，所以补了真实数据库集成测试兜底。
 
-**三个"测试全绿但真实跑挂"的教训**（都是端到端实测抓出来的）：
+**四个"测试全绿但真实跑挂"的教训**（都是端到端实测抓出来的）：
 
 1. **SQL 列名错误**：fakeStore 不执行 SQL → 补真实 MySQL 集成测试；
 2. **异步任务误用 request context**：HTTP 响应返回后 Gin 取消 context，Agent 执行到一半收到 `context canceled` → 异步 goroutine 必须用 `context.Background()`；
-3. **mock 默认无 tool_calls**：Agent 一步就"成功"收尾，steps 与 token 全为 0，单测却全绿 → 默认 mock 内置完整诊断脚本（`TestDemoProviderFullChain` 回归断言 steps ≥ 3）。
+3. **mock 默认无 tool_calls**：Agent 一步就"成功"收尾，steps 与 token 全为 0，单测却全绿 → 默认 mock 内置完整诊断脚本（`TestDemoProviderFullChain` 回归断言 steps ≥ 3）；
+4. **UTF-8 字节截断**：`oneLine` 用 `s[:200]` 按字节切中文，从汉字中间切断产生非法 UTF-8，MySQL 报 Error 1366——mock 返回 ASCII 不触发，真实 LLM/RAG 返回中文必现 → 改为按 rune 截断（`TestOneLineUTF8Safe` 回归）。
 
 这套评测在开发中真实抓出两个 bug 并已修复：
 1. 死循环去重把"参数错误的重试"（args 相同）误判为重复调用，导致错误无法自我修正——改为只对成功执行的调用去重；

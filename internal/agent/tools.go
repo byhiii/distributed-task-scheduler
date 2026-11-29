@@ -269,8 +269,13 @@ func (t *GenerateDiagnosisReportTool) Execute(ctx context.Context, args map[stri
 
 func oneLine(s string) string {
 	s = strings.ReplaceAll(s, "\n", " ")
-	if len(s) > 200 {
-		return s[:200] + "..."
+	// 按 rune 截断：UTF-8 汉字占 3 字节，用字节下标 s[:200] 会从中间切断
+	// 一个汉字，产生非法 UTF-8 序列，MySQL 写入时报 Error 1366。
+	// mock 返回 ASCII 时不会触发，真实 LLM/RAG 返回中文时 100% 踩到。
+	const maxRunes = 200
+	runes := []rune(s)
+	if len(runes) > maxRunes {
+		return string(runes[:maxRunes]) + "..."
 	}
 	return s
 }

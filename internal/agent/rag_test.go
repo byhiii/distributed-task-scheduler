@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // keywordProvider 用关键词命中做确定性 embedding，让 RAG 测试可复现。
@@ -92,4 +93,19 @@ func TestSearchSolutionsTool_Execute(t *testing.T) {
 	if !strings.Contains(result, "命中") || !strings.Contains(result, "fix-") {
 		t.Fatalf("结果格式不对: %s", result)
 	}
+}
+
+// TestOneLineUTF8Safe 验证中文长文本截断不产生非法 UTF-8。
+// 之前用 s[:200] 按字节切，会从汉字中间切断，MySQL 写入报 Error 1366。
+// mock 返回 ASCII 不触发，真实 LLM/RAG 返回中文时必现。
+func TestOneLineUTF8Safe(t *testing.T) {
+	long := strings.Repeat("故障案例库检索中文测试", 50)
+	got := oneLine(long)
+	if !utf8.ValidString(got) {
+		t.Fatal("oneLine 产生了非法 UTF-8 字符串")
+	}
+	if len([]rune(got)) > 203 {
+		t.Fatalf("截断后 rune 数过多: %d", len([]rune(got)))
+	}
+	t.Logf("截断后 %d runes / %d bytes，UTF-8 合法", len([]rune(got)), len(got))
 }
