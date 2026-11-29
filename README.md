@@ -124,7 +124,7 @@ Unix 侧把子进程放入独立进程组，超时或取消时终止整个进程
 
 | 组件 | 技术 |
 |------|------|
-| 语言 | Go 1.26 |
+| 语言 | Go 1.25 |
 | 通信 | gRPC + Protobuf（双向流） |
 | Web | Gin |
 | ORM | GORM |
@@ -225,7 +225,7 @@ docker compose stop worker-1 && sleep 15 && docker compose start worker-1
 
 ### 方式二：本地运行
 
-前置条件：Go 1.26+、MySQL 8.0、Redis 7。
+前置条件：Go 1.25+、MySQL 8.0、Redis 7。
 
 ```bash
 make build                     # 编译到 bin/
@@ -234,10 +234,15 @@ make build                     # 编译到 bin/
 mysql -uroot -p -e "CREATE DATABASE distributed_task_scheduler \
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 
-# 按实际环境修改 configs/config.json 后启动
+# 配置文件里不落明文密码：本地直连时用环境变量注入
+export DTS_MYSQL_PASSWORD='你的MySQL密码'
+
 make run-scheduler                    # 调度中心（表结构自动迁移）
 make run-worker ID=worker-1           # 另开终端启动执行器
 ```
+
+**安全约定**：`configs/config.json` 中 `mysql.password` 为空串是刻意的——避免把开发凭据提交进仓库。
+本机直连用 `DTS_MYSQL_PASSWORD` 注入；Docker Compose 路径本身已用环境变量覆盖（见 `docker-compose.yml`）。
 
 所有配置项均可用环境变量覆盖，适合容器与 CI：
 
